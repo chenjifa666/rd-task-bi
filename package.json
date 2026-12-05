@@ -1,0 +1,19 @@
+{
+  "name": "immp-bi",
+  "private": true,
+  "version": "0.1.0",
+  "description": "WPS 多维表格驱动的产研任务 BI（无库直连版）",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@11.12.0",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:lan": "node scripts/dev.mjs --lan",
+    "dev:bridge": "pnpm -C apps/bridge dev",
+    "dev:web": "pnpm -C apps/web dev",
+    "build": "pnpm -C apps/web build",
+    "start": "pnpm -C apps/bridge start"
+  }
+}

@@ -1,0 +1,298 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+  <title>日期选择</title>
+  <link rel="stylesheet" href="mock.css">
+  </head><body><div class="app"><header class="topbar">
+    <div class="mark">TMP</div>
+    <div class="brand"><div class="t">产研任务 BI</div><div class="s">WPS LIVE · NO DB</div></div>
+    <div class="spacer"></div>
+    <div class="chip"><span class="dot"></span>856 条</div>
+    <div class="chip"><span class="dot warn"></span>逾期 32</div>
+    <div class="chip"><span class="dot"></span>同步于 12-05 09:20</div>
+    <button class="btn">⟳ 同步 WPS</button>
+    <button class="btn primary">+ 新建</button>
+  </header><div class="shell"><aside class="rail"><nav class="menu">
+  <div class="mgroup">
+    <div class="mhead active">视图</div>
+    <div class="r-aitem on">全部任务<span class="n">856</span></div>
+    <div class="r-aitem">逾期预警<span class="n warn">32</span></div>
+  </div>
+  <div class="mgroup">
+    <div class="mhead open">公司<span class="chev">▸</span></div>
+    <div class="mbody">
+      <div class="r-aitem sub"><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司A</span></span><span class="n">7</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#2f5d62"></i><span class="ell">示例公司B</span></span><span class="n">82</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#3f6b52"></i><span class="ell">示例公司C</span></span><span class="n">6</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#a9762b"></i><span class="ell">示例公司D</span></span><span class="n">5</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#9c3d2a"></i><span class="ell">示例公司E</span></span><span class="n">756</span></div>
+    </div>
+  </div>
+  <div class="mgroup">
+    <div class="mhead open">状态<span class="chev">▸</span></div>
+    <div class="mbody">
+      <div class="r-aitem sub"><span class="st done">已发布</span><span class="n">680</span></div>
+      <div class="r-aitem sub"><span class="st dev">开发中</span><span class="n">26</span></div>
+      <div class="r-aitem sub"><span class="st todo">待测试</span><span class="n">6</span></div>
+      <div class="r-aitem sub"><span class="st todo">待评审</span><span class="n">25</span></div>
+      <div class="r-aitem sub"><span class="st todo">待设计</span><span class="n">48</span></div>
+      <div class="r-aitem sub"><span class="st susp">已挂起</span><span class="n">9</span></div>
+    </div>
+  </div>
+  <div class="mgroup">
+    <div class="mhead open">处理人<span class="chev">▸</span></div>
+    <div class="mbody">
+      <div class="r-aitem sub"><span class="co"><i style="background:#6e6a63"></i><span class="ell">张明</span></span><span class="n">402</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span><span class="n">280</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#3f6b52"></i><span class="ell">王芳</span></span><span class="n">85</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#a9762b"></i><span class="ell">赵磊</span></span><span class="n">52</span></div>
+      <div class="r-aitem sub"><span class="co"><i style="background:#6e6a63"></i><span class="ell">陈静</span></span><span class="n">37</span></div>
+    </div>
+  </div>
+  
+  </nav></aside>
+  <main class="main">
+    <div class="kpis">
+    <div class="kpi"><div class="lbl">在册</div><div class="val">856</div><div class="sub">WPS 实时</div></div>
+    <div class="kpi"><div class="lbl">在研</div><div class="val">29</div><div class="sub">开发中 + 排查中</div></div>
+    <div class="kpi"><div class="lbl">待办</div><div class="val">163</div><div class="sub">待评审 / 设计 / 开发 / 测试</div></div>
+    <div class="kpi warn"><div class="lbl">逾期</div><div class="val">32</div><div class="sub">计划UAT 已过</div></div>
+    <div class="kpi"><div class="lbl">本周发版</div><div class="val">28</div><div class="sub">正式发版 7 天内</div></div>
+  </div>
+    <div class="toolbar" style="position:relative">
+      <div class="search"><input class="input" placeholder="搜索 功能 / 描述 / 公司 / 处理人"></div>
+      <div class="daterange" style="color:var(--ink)">2026-12-04 — 2026-12-18</div>
+      <button class="btn">查询</button>
+      <span class="summary">856 条 · 第 1 页 · uatPlan ASC</span>
+      <div class="dp-pop" style="top:42px;left:380px">
+        <div class="dp-cal">
+          <div class="dp-nav"><button>‹</button><span class="title">2026 年 12 月</span><button>›</button></div>
+          <div class="dp-weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+          <div class="dp-days"><span class="muted">29</span><span class="muted">30</span><span class="">1</span><span class="">2</span><span class="">3</span><span class="start">4</span><span class="in-range today">5</span><span class="in-range">6</span><span class="in-range">7</span><span class="in-range">8</span><span class="in-range">9</span><span class="in-range">10</span><span class="in-range">11</span><span class="in-range">12</span><span class="in-range">13</span><span class="in-range">14</span><span class="in-range">15</span><span class="in-range">16</span><span class="in-range">17</span><span class="end">18</span><span class="">19</span><span class="">20</span><span class="">21</span><span class="">22</span><span class="">23</span><span class="">24</span><span class="">25</span><span class="">26</span><span class="">27</span><span class="">28</span><span class="">29</span><span class="">30</span><span class="">31</span><span class="muted">1</span><span class="muted">2</span></div>
+        </div>
+        <div class="dp-cal">
+          <div class="dp-nav"><button>‹</button><span class="title">2027 年 1 月</span><button>›</button></div>
+          <div class="dp-weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+          <div class="dp-days"><span class="muted">27</span><span class="muted">28</span><span class="muted">29</span><span class="muted">30</span><span class="muted">31</span><span class="">1</span><span class="">2</span><span class="">3</span><span class="">4</span><span class="">5</span><span class="">6</span><span class="">7</span><span class="">8</span><span class="">9</span><span class="">10</span><span class="">11</span><span class="">12</span><span class="">13</span><span class="">14</span><span class="">15</span><span class="">16</span><span class="">17</span><span class="">18</span><span class="">19</span><span class="">20</span><span class="">21</span><span class="">22</span><span class="">23</span><span class="">24</span><span class="">25</span><span class="">26</span><span class="">27</span><span class="">28</span><span class="">29</span><span class="">30</span><span class="">31</span><span class="muted">1</span><span class="muted">2</span><span class="muted">3</span><span class="muted">4</span><span class="muted">5</span><span class="muted">6</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr>
+  <th style="width:66px">记录</th><th style="width:100px">公司</th><th style="width:90px">处理人</th>
+  <th style="width:84px">模块</th><th style="width:16%">功能</th><th>功能描述</th>
+  <th style="width:80px">状态</th><th style="width:80px">计划UAT ↕</th>
+  <th style="width:70px">类型</th><th style="width:64px">优先级 ↕</th>
+</tr></thead><tbody><tr class="">
+    <td><span class="cell-id">#A1</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">针对 202603 薪资费用核算流程优化</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">04/23</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A2</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">工资审批单中美元付款单银行账户编码异常排查</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">04/23</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A3</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">薪资录入页面加载性能优化，大数据量时卡顿</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">04/23</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A4</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">按月度导出管理费结算表，支持按人员筛选</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">04/30</span></td>
+    <td><span class="tag">需求</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A5</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">年度总成本统计表与项目费用统计表对账</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/14</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A6</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">薪酬</span></td>
+    <td><span class="title">薪资管理</span></td>
+    <td><span class="desc">奖金科目映射调整，与绩效考核科目统一</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/14</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A7</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">人员档案</span></td>
+    <td><span class="desc">档案体重字段出现 0 值，增加保存校验</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag bug">BUG</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A8</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">人员档案</span></td>
+    <td><span class="desc">证书职务新增到档案阶段，设为必填</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A9</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#2f5d62"></i><span class="ell">张明</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">人员库</span></td>
+    <td><span class="desc">证书下载文件命名规范调整</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A10</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">调配管理</span></td>
+    <td><span class="desc">换班名单文件名格式统一</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A11</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">调配管理</span></td>
+    <td><span class="desc">岗位简称文案调整，BSN 改为 BOSUN</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A12</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">人员档案</span></td>
+    <td><span class="desc">档案列表增加派员公司筛选条件</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag">迭代</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A13</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">人员库</span></td>
+    <td><span class="desc">人员名单输出重复，排查数据源</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag bug">BUG</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A14</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">系数配置</span></td>
+    <td><span class="desc">系数表出现实习等异常字段</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag bug">BUG</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A15</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">培训管理</span></td>
+    <td><span class="desc">培训插件底色与表格不对应</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag bug">BUG</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr><tr class="">
+    <td><span class="cell-id">#A16</span></td>
+    <td><span class="co"><i style="background:#6e6a63"></i><span class="ell">示例公司E</span></span></td>
+    <td><span class="co"><i style="background:#9c3d2a"></i><span class="ell">李华</span></span></td>
+    <td><span class="tag">人事</span></td>
+    <td><span class="title">梯队管理</span></td>
+    <td><span class="desc">梯队详情页与人员库页面不一致</span></td>
+    
+    <td><span class="st done">已发布</span></td>
+    
+    <td><span class="date">05/28</span></td>
+    <td><span class="tag bug">BUG</span></td>
+    <td><span class="pri P2">P2</span></td>
+  </tr></tbody></table></div>
+    <div class="pager">
+    <button class="btn">上一页</button>
+    <span class="mono">第 1 / 18 页 · 共 856 条</span>
+    <button class="btn">下一页</button>
+    <span class="mono" style="margin-left:auto">50 条</span>
+  </div>
+  </main></div></div></body></html>
