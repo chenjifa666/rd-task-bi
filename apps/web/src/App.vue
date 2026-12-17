@@ -69,11 +69,21 @@ function defaultUatDates() {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  const res = await fetch(path, { credentials: "include", ...init });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    authRequired.value = true;
+    loginOpen.value = true;
+  }
   if (!res.ok) throw new Error((data as any).error ?? `HTTP ${res.status}`);
   return data as T;
 }
+
+const authUser = ref<{ username: string; displayName: string; role: string } | null>(null);
+const authRequired = ref(false);
+const loginOpen = ref(false);
+const loginLoading = ref(false);
+const loginForm = reactive({ username: "admin", password: "" });
 
 const meta = ref<Meta>({
   companies: [], modules: [], owners: [], statuses: [], types: [], priorities: [],
@@ -298,20 +308,67 @@ const syncText = computed(() => {
   return `同步于 ${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 });
 
-onMounted(async () => {
-  const sp = new URLSearchParams(location.search);
-  if (sp.get("q")) filters.q = sp.get("q")!;
+async function bootstrapData(openId: string | null) {
   await loadSync();
   if (!sync.value.count) await doSync();
   await Promise.all([loadMeta(), loadStats(), loadDateCounts(), loadList()]);
-  // 深链：?open=<记录ID> 直接打开详情（方便分享某一行的链接）
-  const openId = sp.get("open");
   if (openId) {
     try {
       const t = await api<Task>(`/api/tasks/${openId}`);
       openTask(t);
     } catch { /* 记录不存在就忽略 */ }
   }
+}
+
+async function submitLogin() {
+  if (!loginForm.username || !loginForm.password) {
+    return ElMessage.warning("请输入用户名和密码");
+  }
+  loginLoading.value = true;
+  try {
+    const r = await api<{ user: { username: string; displayName: string; role: string } }>(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loginForm),
+      },
+    );
+    authUser.value = r.user;
+    loginOpen.value = false;
+    loginForm.password = "";
+    const sp = new URLSearchParams(location.search);
+    await bootstrapData(sp.get("open"));
+  } catch (e: any) {
+    ElMessage.error(e.message ?? "登录失败");
+  } finally {
+    loginLoading.value = false;
+  }
+}
+
+async function doLogout() {
+  await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => undefined);
+  authUser.value = null;
+  loginOpen.value = true;
+}
+
+onMounted(async () => {
+  const sp = new URLSearchParams(location.search);
+  if (sp.get("q")) filters.q = sp.get("q")!;
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "include" });
+    if (res.status === 401) {
+      authRequired.value = true;
+      loginOpen.value = true;
+      return;
+    }
+    if (res.ok) {
+      const me = await res.json();
+      authUser.value = me.user ?? null;
+      authRequired.value = Boolean(me.authRequired);
+    }
+  } catch { /* ignore */ }
+  await bootstrapData(sp.get("open"));
 });
 </script>
 
@@ -329,6 +386,9 @@ onMounted(async () => {
       <div class="chip"><span class="dot" :class="{ off: !sync.lastSyncAt }" />{{ syncText }}</div>
       <el-button size="small" :loading="sync.syncing" @click="doSync">⟳ 同步 WPS</el-button>
       <el-button size="small" @click="createOpen = true">＋ 新建</el-button>
+      <el-button v-if="authRequired && authUser" size="small" @click="doLogout">
+        {{ authUser.displayName }} · 退出
+      </el-button>
     </header>
 
     <div class="shell">
@@ -569,6 +629,22 @@ onMounted(async () => {
       <template #footer>
         <el-button size="small" @click="createOpen = false">取消</el-button>
         <el-button type="primary" size="small" @click="createTask">写入 WPS</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 登录 -->
+    <el-dialog
+      v-model="loginOpen"
+      title="登录 产研任务 BI"
+      width="380px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+      :show-close="false"
+    >
+      <div class="field"><span class="fk">账号</span><el-input v-model="loginForm.username" size="small" @keyup.enter="submitLogin" /></div>
+      <div class="field"><span class="fk">密码</span><el-input v-model="loginForm.password" type="password" show-password size="small" @keyup.enter="submitLogin" /></div>
+      <template #footer>
+        <el-button type="primary" size="small" :loading="loginLoading" @click="submitLogin">登录</el-button>
       </template>
     </el-dialog>
   </div>

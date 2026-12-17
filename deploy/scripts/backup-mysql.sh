@@ -12,6 +12,7 @@ OUT="${BACKUP_DIR}/${DB_NAME}-${TS}.sql.gz"
 
 mysqldump \
   --single-transaction \
+  --no-tablespaces \
   --routines \
   --triggers \
   --default-character-set=utf8mb4 \

@@ -5,7 +5,10 @@ import { AuthService } from "../auth/auth.service";
 
 async function main() {
   const username = process.env.SEED_ADMIN_USER || "admin";
-  const password = process.env.SEED_ADMIN_PASSWORD || "CHANGE_ME";
+  const password = process.env.SEED_ADMIN_PASSWORD?.trim();
+  if (!password) {
+    throw new Error("请通过环境变量 SEED_ADMIN_PASSWORD 指定管理员初始密码");
+  }
   const displayName = process.env.SEED_ADMIN_NAME || "系统管理员";
 
   const app = await NestFactory.createApplicationContext(AppModule, {
