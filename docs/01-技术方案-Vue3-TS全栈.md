@@ -4,6 +4,7 @@
 > ① 数据库 **PostgreSQL → MySQL 8.0**（本机无 Docker/WSL，PG 未安装，MySQL 已在运行）
 > ② **暂不上 Redis / BullMQ**（Windows 无原生 Redis；同步并发=1，用 MySQL `GET_LOCK` + 定时器即可）
 > ③ 部署 **Docker Compose → systemd 优先**（本机与未知服务器都不保证有 Docker）
+> 2026-12-17 复评再次确认 ①：**不切回 PostgreSQL**，原 PG 论证逐条复核见 [04 §7.1.9](<04-后端数据库化可行性评估.md>)；本文以下涉及 PG 的表格、SQL 与部署片段均为历史方案，实施以 04 §7.1 为准。
 > 其余内容（架构分层、数据模型、API、同步子系统、AI 层、权限、迁移、工期）**仍然有效**。
 >
 > 目标：把现在这个 Python + 原生 JS 的单机 MVP，做成**团队可用的正式系统**。
@@ -20,12 +21,12 @@
 | 服务端状态 | **TanStack Query (Vue)** | 缓存/失效/重试不用手写，列表筛选不闪烁 |
 | 后端 | **NestJS 11 + Fastify 适配器 + TypeScript** | 模块化 + 守卫（RBAC）+ 队列 + Swagger 开箱；比裸 Express 更适合"完整系统" |
 | 校验/共享类型 | **zod + nestjs-zod**（monorepo 共享包） | 前后端同一份 schema，接口契约不会漂 |
-| ORM | **Prisma 6** | 类型安全 + 迁移脚本 + JSONB 支持，改表可追溯 |
-| 数据库 | **PostgreSQL 16** | 并发写、JSONB 存 raw、pg_trgm 全文搜索、行级权限可落地 |
+| ORM | **Prisma 6** | 类型安全 + 迁移脚本 + Json 字段支持，改表可追溯 |
+| 数据库 | **MySQL 8.0**（原方案 PostgreSQL 16） | 2026-12-17 复评确认：已装、够用、中文全文内置 ngram、Prisma 零改造；原 PG 论证见 04 §7.1.9 |
 | 缓存/队列 | **Redis 7 + BullMQ 5** | 同步任务要退避重试（kdocs 有 429 熔断），队列是刚需 |
 | WPS 集成 | **kdocs-cli 适配器 → 后续可换官方 OpenAPI** | 现在 CLI 已授权可用；封一层 adapter，换实现不碰业务 |
 | AI 层 | **MCP（TS SDK）+ 内置助手，共用一套工具函数** | 同一份护栏，网页和外部 Agent 走同一入口 |
-| 部署 | **Docker Compose（nginx + api + worker + postgres + redis）** | 一条命令起全套；备份 = pg_dump |
+| 部署 | **systemd 优先（nginx + api + worker + MySQL 8）** | 原 Docker Compose + PG 方案按 00 号环境核对修订；备份 = mysqldump |
 | 单仓结构 | **pnpm workspace + Turborepo** | 前后端共享 `packages/shared`，类型即契约 |
 
 **规模预估**：单人 **26 人日 / 5~6 周**；两人并行 **3 周**。
@@ -66,7 +67,7 @@
                      └──┬────────┬─────────┘
                         │        │
               ┌─────────▼──┐  ┌──▼─────────────┐
-              │ PostgreSQL │  │ Redis + BullMQ  │
+              │   MySQL 8   │  │ Redis + BullMQ  │
               └────────────┘  └──┬─────────────┘
                                  │
                      ┌───────────▼────────────┐
@@ -128,7 +129,9 @@
 
 **为什么不用 Fastify 裸写 / Express**：这个系统会有 10+ 模块、RBAC、队列、定时任务。裸框架会把"目录约定 + 依赖注入 + 守卫"这些重复实现一遍，NestJS 已经帮你做了。
 
-### 3.3 数据库：为什么是 PostgreSQL 而不是 MySQL / SQLite
+### 3.3 数据库：原方案 PostgreSQL 论证（已修订，以 04 §7.1 为准）
+
+> ⚠️ 原文选 PG，2026-12-02 已被 00 号环境核对修订为 MySQL 8，2026-12-17 复评再次确认不切回。下表保留为历史论证，不再作为选型依据；逐条复核见 [04 §7.1.9](<04-后端数据库化可行性评估.md>)。
 
 | 维度 | PostgreSQL 16 | MySQL 8 | SQLite |
 |---|---|---|---|
@@ -139,8 +142,10 @@
 | 迁移/生态 | Prisma 一等公民 | 也行 | 只适合开发/单机 |
 | 运维 | Docker 一行 | 也行 | 无需运维 |
 
-**结论**：用 Postgres。本地开发也用 Docker 里的 Postgres（
+**原方案结论（历史）**：用 Postgres。本地开发也用 Docker 里的 Postgres（
 `docker compose up db`），**不要**开发用 SQLite、生产用 Postgres —— 类型和 SQL 方言差异会让你在联调时踩坑。
+
+**现行结论**：开发、生产都用 MySQL 8（不切 PG，也不用 SQLite），同样避免方言漂移，且本机 MySQL 已运行、Prisma schema 无需改类型映射。逐条复核见 04 §7.1.9。
 
 保留 SQLite 的唯一场景：离线演示 / 单机只读镜像（当前 Python MVP 就是这个定位）。
 
@@ -300,6 +305,8 @@ CREATE INDEX idx_task_desc_trgm    ON tasks USING gin (description gin_trgm_ops)
 ```
 
 924 条用不到，但你要长到 5 万条时，`LIKE '%关键词%'` 没这个索引会从 6ms 变成 800ms。
+
+> ⚠️ 上述 `pg_trgm` 索引是原 PG 方案写法。MySQL 8 下用 `FULLTEXT(feature, description) WITH PARSER ngram`（默认 2 字符分词，中文 2 字词也能索引）；当前 1,080 行先用 `LIKE`。见 04 §7.1.3 / §7.1.7。
 
 ---
 
@@ -525,7 +532,7 @@ View ──► useQuery(['tasks', filters]) ──► generated client ──►
 | 首页加载 | < 1.5s | 路由懒加载 + 字典预取 + gzip/brotli |
 | 同步耗时 | < 15s / 1000 条 | 队列 + 并发 1 + 分页 200 |
 | 可用性 | 单机 99% | PM2/Docker restart + 健康检查 |
-| 备份 | 每日 | `pg_dump` + 保留 30 天；恢复演练每月一次 |
+| 备份 | 每日 | `mysqldump --single-transaction --default-character-set=utf8mb4` + 保留 30 天；恢复演练每月一次（原 `pg_dump` 已按 04 §7.1 修订） |
 | 日志 | 结构化可检索 | pino JSON + traceId + 按天轮转 |
 | 审计 | 全量 | `task_history` 永不删；导出能力 |
 | 安全 | 内网 + 鉴权 | httpOnly Cookie、CSP、输入校验 zod、Prisma 参数化 |
@@ -533,6 +540,8 @@ View ──► useQuery(['tasks', filters]) ──► generated client ──►
 ---
 
 ## 12 部署
+
+> ⚠️ 本节 Docker Compose / PostgreSQL / Redis 细节为原方案历史内容；实际按 00 号修订的 systemd 优先 + MySQL 8 执行，数据库基线见 04 §7.1.7。
 
 ### 12.1 标准（内网 Linux）
 
@@ -555,7 +564,7 @@ services:
 ### 12.3 环境变量
 
 ```
-DATABASE_URL=postgresql://...
+DATABASE_URL=mysql://...
 REDIS_URL=redis://...
 JWT_SECRET=...
 SESSION_COOKIE_DOMAIN=
@@ -613,7 +622,7 @@ MCP_API_KEY_HASH_PEPPER=...
 
 ## 16 需要你拍板的 4 件事
 
-1. **数据库**：PostgreSQL（推荐）还是公司统一要求 MySQL？
+1. **数据库**：复评结论 MySQL 8（见 04 §7.1）；如公司已有统一 PG 标准或 DBA，再按切换触发条件评估。
 2. **UI 库**：Element Plus（推荐，生态全）还是 Naive UI（更轻更现代）？
 3. **部署**：内网 Linux 服务器，还是先用一台 Windows 机器（决定同步 worker 方案）？
 4. **同步凭据**：先用 kdocs-cli（现在能用），还是同步启动 WPS 开放平台应用申请？
