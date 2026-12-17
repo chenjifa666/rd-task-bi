@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { ConflictException, Injectable, Logger } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import type { OwnerRole, Prisma, SyncTrigger } from "@prisma/client";
 import {
@@ -53,8 +53,8 @@ export class SyncService {
   private readonly logger = new Logger(SyncService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly kdocs: KdocsService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(KdocsService) private readonly kdocs: KdocsService,
   ) {}
 
   @Cron(ENV.syncCron, { timeZone: "Asia/Shanghai" })

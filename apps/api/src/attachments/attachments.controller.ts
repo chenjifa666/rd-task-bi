@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Param, Res } from "@nestjs/common";
+import { Controller, Get, Inject, NotFoundException, Param, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { AttachmentsService } from "./attachments.service";
 
@@ -10,7 +10,10 @@ interface ReplyLike {
 @ApiTags("attachments")
 @Controller("api/att")
 export class AttachmentsController {
-  constructor(private readonly attachmentsService: AttachmentsService) {}
+  constructor(
+    @Inject(AttachmentsService)
+    private readonly attachmentsService: AttachmentsService,
+  ) {}
 
   @Get(":id")
   async getAttachment(@Param("id") id: string, @Res() reply: ReplyLike) {

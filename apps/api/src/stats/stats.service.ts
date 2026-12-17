@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import {
   computeOverdueDays,
@@ -16,7 +16,7 @@ function fmtDate(d: Date | null | undefined): string | null {
 
 @Injectable()
 export class StatsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   private scopeWhere(user?: AuthUser): Prisma.TaskWhereInput {
     if (!user || user.role === "ADMIN" || user.role === "PM") return {};

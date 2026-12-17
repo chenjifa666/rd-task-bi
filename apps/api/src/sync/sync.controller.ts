@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -15,7 +16,7 @@ import { SyncService } from "./sync.service";
 @ApiTags("sync")
 @Controller("api")
 export class SyncController {
-  constructor(private readonly syncService: SyncService) {}
+  constructor(@Inject(SyncService) private readonly syncService: SyncService) {}
 
   @Post("sync")
   @Roles("ADMIN", "PM")

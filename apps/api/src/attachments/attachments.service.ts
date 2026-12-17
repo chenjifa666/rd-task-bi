@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ENV } from "../config/env";
 import { KdocsService } from "../kdocs/kdocs.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -11,8 +11,8 @@ export class AttachmentsService {
   private readonly inflight = new Map<string, Promise<Buffer>>();
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly kdocs: KdocsService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(KdocsService) private readonly kdocs: KdocsService,
   ) {}
 
   async mimeOf(uploadId: string): Promise<string> {

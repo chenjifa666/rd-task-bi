@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { AuthUser, CurrentUser, Public, Roles } from "../common/auth.decorators";
 import { ENV } from "../config/env";
@@ -12,7 +12,7 @@ interface CookieReplyLike {
 @ApiTags("auth")
 @Controller("api")
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Public()
   @Post("auth/login")

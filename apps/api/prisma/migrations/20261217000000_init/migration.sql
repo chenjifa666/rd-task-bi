@@ -32,7 +32,7 @@ CREATE TABLE `wps_sync_runs` (
 CREATE TABLE `wps_sync_records` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `sheet_id` INTEGER NOT NULL,
-    `wps_record_id` VARCHAR(64) NOT NULL,
+    `wps_record_id` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `raw_json` JSON NOT NULL,
     `raw_hash` CHAR(64) NOT NULL,
     `first_seen_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -101,7 +101,7 @@ CREATE TABLE `task_statuses` (
 -- CreateTable
 CREATE TABLE `tasks` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `wps_record_id` VARCHAR(64) NOT NULL,
+    `wps_record_id` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `sync_record_id` INTEGER NULL,
     `feature` VARCHAR(500) NOT NULL,
     `description` TEXT NOT NULL,
@@ -181,7 +181,7 @@ CREATE TABLE `task_changes` (
 CREATE TABLE `attachments` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `task_id` INTEGER NOT NULL,
-    `upload_id` VARCHAR(64) NOT NULL,
+    `upload_id` VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `name` VARCHAR(255) NOT NULL,
     `mime` VARCHAR(64) NOT NULL DEFAULT '',
     `size` INTEGER NOT NULL DEFAULT 0,

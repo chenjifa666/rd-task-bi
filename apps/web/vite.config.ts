@@ -10,7 +10,7 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true,
     proxy: {
-      "/api": { target: "http://127.0.0.1:8788", changeOrigin: true },
+      "/api": { target: process.env.API_URL || "http://127.0.0.1:8788", changeOrigin: true },
     },
   },
 });

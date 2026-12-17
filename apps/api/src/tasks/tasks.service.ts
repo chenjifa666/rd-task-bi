@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -39,9 +40,9 @@ const SORTABLE = new Set([
 @Injectable()
 export class TasksService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly kdocs: KdocsService,
-    private readonly syncService: SyncService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(KdocsService) private readonly kdocs: KdocsService,
+    @Inject(SyncService) private readonly syncService: SyncService,
   ) {}
 
   private scopeWhere(user?: AuthUser): Prisma.TaskWhereInput {
