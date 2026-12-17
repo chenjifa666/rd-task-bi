@@ -1,0 +1,63 @@
+import { Body, Controller, Get, HttpCode, Post, Query, Res } from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { AuthUser, CurrentUser, Public, Roles } from "../common/auth.decorators";
+import { ENV } from "../config/env";
+import { AuthService } from "./auth.service";
+
+interface CookieReplyLike {
+  setCookie(name: string, value: string, opts: Record<string, unknown>): void;
+  clearCookie(name: string, opts: Record<string, unknown>): void;
+}
+
+@ApiTags("auth")
+@Controller("api")
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Post("auth/login")
+  @HttpCode(200)
+  async login(
+    @Body() body: unknown,
+    @Res({ passthrough: true }) reply: CookieReplyLike,
+  ) {
+    const { token, user } = await this.authService.login(body);
+    reply.setCookie("immp_token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 3600,
+      ...(ENV.cookieDomain ? { domain: ENV.cookieDomain } : {}),
+    });
+    return { user, token };
+  }
+
+  @Public()
+  @Post("auth/logout")
+  @HttpCode(200)
+  logout(@Res({ passthrough: true }) reply: CookieReplyLike) {
+    reply.clearCookie("immp_token", { path: "/" });
+    return { ok: true };
+  }
+
+  @Get("auth/me")
+  me(@CurrentUser() user?: AuthUser) {
+    return { user, authRequired: ENV.authRequired };
+  }
+
+  @Get("audit")
+  @Roles("ADMIN", "PM")
+  audit(
+    @Query("taskId") taskId?: string,
+    @Query("actor") actor?: string,
+    @Query("page") page?: string,
+    @Query("size") size?: string,
+  ) {
+    return this.authService.listAudit({
+      taskId,
+      actor,
+      page: Number(page) || 1,
+      size: Number(size) || 50,
+    });
+  }
+}

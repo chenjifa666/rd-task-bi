@@ -1,0 +1,584 @@
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
+import {
+  computeOverdueDays,
+  CreateTaskBodySchema,
+  FIELD,
+  isSuspendedStatus,
+  PatchTaskBodySchema,
+  todayIso,
+  toWpsField,
+  txt,
+  WRITABLE_FIELD_SET,
+} from "@immp/shared";
+import type { AuthUser } from "../common/auth.decorators";
+import { KdocsService } from "../kdocs/kdocs.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { SyncService } from "../sync/sync.service";
+
+function fmtDate(d: Date | null | undefined): string | null {
+  if (!d) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+const SORTABLE = new Set([
+  "uatPlan",
+  "openedAt",
+  "priority",
+  "status",
+  "id",
+  "company",
+]);
+
+@Injectable()
+export class TasksService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly kdocs: KdocsService,
+    private readonly syncService: SyncService,
+  ) {}
+
+  private scopeWhere(user?: AuthUser): Prisma.TaskWhereInput {
+    if (!user || user.role === "ADMIN" || user.role === "PM") return {};
+    if (!user.companyIds.length) return {};
+    return {
+      companies: { some: { companyId: { in: user.companyIds } } },
+    };
+  }
+
+  private toDto(
+    t: Prisma.TaskGetPayload<{ include: { attachments: true } }>,
+    raw?: Record<string, unknown>,
+  ) {
+    const uatPlan = fmtDate(t.uatPlan);
+    return {
+      id: t.wpsRecordId,
+      company: t.companyDisplay,
+      companyAll: t.companyAllDisplay,
+      module: t.moduleDisplay,
+      feature: t.feature,
+      description: t.description,
+      sourceText: t.sourceText,
+      status: t.statusDisplay,
+      type: t.type,
+      priority: t.priority,
+      platform: t.platform,
+      ownerProduct: t.ownerProductDisplay,
+      ownerBackend: t.ownerBackendDisplay,
+      ownerFrontend: t.ownerFrontendDisplay,
+      ownerTest: t.ownerTestDisplay,
+      openedAt: fmtDate(t.openedAt),
+      uatPlan,
+      releaseActual: fmtDate(t.releaseActual),
+      releaseKind: t.releaseKind,
+      workload: t.workload,
+      progressText: t.progressText,
+      testResult: t.testResult,
+      testResultRemark: t.testResultRemark,
+      attachments: (t.attachments ?? []).map((a) => ({
+        name: a.name,
+        type: a.mime,
+        size: a.size,
+        uploadId: a.uploadId,
+      })),
+      overdueDays: computeOverdueDays(uatPlan, t.statusDisplay),
+      rev: t.rev,
+      ...(raw !== undefined ? { raw } : {}),
+    };
+  }
+
+  async health() {
+    const [tasks, lastSuccess, syncing] = await Promise.all([
+      this.prisma.task.count({ where: { deletedAt: null } }),
+      this.prisma.wpsSyncRun.findFirst({
+        where: { status: "SUCCESS" },
+        orderBy: { id: "desc" },
+      }),
+      this.syncService.isSyncing(),
+    ]);
+    return {
+      ok: true,
+      tasks,
+      lastSyncAt: lastSuccess?.finishedAt?.toISOString() ?? null,
+      syncing,
+    };
+  }
+
+  async meta(user?: AuthUser) {
+    const rows = await this.prisma.task.findMany({
+      where: { deletedAt: null, ...this.scopeWhere(user) },
+      select: {
+        companyDisplay: true,
+        moduleDisplay: true,
+        statusDisplay: true,
+        type: true,
+        priority: true,
+        ownerProductDisplay: true,
+        ownerBackendDisplay: true,
+        ownerFrontendDisplay: true,
+        ownerTestDisplay: true,
+      },
+    });
+
+    const uniq = (vals: string[]) =>
+      [...new Set(vals.filter(Boolean))].sort();
+    const countBy = (vals: string[]) => {
+      const m: Record<string, number> = {};
+      for (const v of vals) {
+        if (v) m[v] = (m[v] ?? 0) + 1;
+      }
+      return m;
+    };
+
+    const roles = [
+      ["product", "ownerProductDisplay"],
+      ["backend", "ownerBackendDisplay"],
+      ["frontend", "ownerFrontendDisplay"],
+      ["test", "ownerTestDisplay"],
+    ] as const;
+
+    const peopleMap = new Map<
+      string,
+      { product: number; backend: number; frontend: number; test: number; total: number }
+    >();
+    for (const r of rows) {
+      for (const [role, field] of roles) {
+        const raw = r[field];
+        if (!raw) continue;
+        for (const name of raw
+          .split(/[,，、/]/)
+          .map((s) => s.trim())
+          .filter(Boolean)) {
+          const item = peopleMap.get(name) ?? {
+            product: 0,
+            backend: 0,
+            frontend: 0,
+            test: 0,
+            total: 0,
+          };
+          item[role] += 1;
+          item.total += 1;
+          peopleMap.set(name, item);
+        }
+      }
+    }
+
+    const people = [...peopleMap.entries()]
+      .map(([name, counts]) => ({ name, ...counts }))
+      .sort((a, b) => b.total - a.total);
+
+    return {
+      companies: uniq(rows.map((r) => r.companyDisplay)),
+      modules: uniq(rows.map((r) => r.moduleDisplay)),
+      owners: uniq(
+        rows.flatMap((r) => [
+          r.ownerProductDisplay,
+          r.ownerBackendDisplay,
+          r.ownerFrontendDisplay,
+          r.ownerTestDisplay,
+        ]),
+      ),
+      statuses: uniq(rows.map((r) => r.statusDisplay)),
+      types: uniq(rows.map((r) => r.type)),
+      priorities: ["P0", "P1", "P2", "P3"].filter((p) =>
+        rows.some((r) => r.priority === p),
+      ),
+      counts: {
+        companies: countBy(rows.map((r) => r.companyDisplay)),
+        statuses: countBy(rows.map((r) => r.statusDisplay)),
+        owners: countBy(rows.map((r) => r.ownerProductDisplay)),
+      },
+      people,
+    };
+  }
+
+  async query(q: Record<string, unknown>, user?: AuthUser) {
+    const statusList =
+      typeof q.status === "string"
+        ? q.status
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+    const uatDates =
+      typeof q.uatDates === "string"
+        ? q.uatDates
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+    const kw = typeof q.q === "string" ? q.q.trim() : "";
+
+    const where: Prisma.TaskWhereInput = {
+      deletedAt: null,
+      ...this.scopeWhere(user),
+    };
+
+    if (typeof q.company === "string" && q.company) {
+      where.companyDisplay = q.company;
+    }
+    if (statusList.length) {
+      where.statusDisplay = { in: statusList };
+    }
+    if (typeof q.module === "string" && q.module) {
+      where.moduleDisplay = q.module;
+    }
+    if (typeof q.type === "string" && q.type) {
+      where.type = q.type;
+    }
+    if (typeof q.priority === "string" && q.priority) {
+      where.priority = q.priority;
+    }
+    if (typeof q.owner === "string" && q.owner) {
+      const owner = q.owner;
+      where.OR = [
+        { ownerProductDisplay: owner },
+        { ownerBackendDisplay: owner },
+        { ownerFrontendDisplay: owner },
+        { ownerTestDisplay: owner },
+        { owners: { some: { person: { name: owner } } } },
+      ];
+    }
+
+    const andFilters: Prisma.TaskWhereInput[] = [];
+    const isOverdue = q.overdue === "true" || q.overdue === true;
+    if (isOverdue) {
+      const todayDate = new Date(`${todayIso()}T00:00:00.000Z`);
+      andFilters.push({
+        uatPlan: { lt: todayDate },
+        status: { category: { notIn: ["DONE", "SUSPENDED"] } },
+      });
+    }
+
+    if (uatDates.length) {
+      andFilters.push({
+        uatPlan: {
+          in: uatDates.map((d) => new Date(`${d.slice(0, 10)}T00:00:00.000Z`)),
+        },
+      });
+    }
+    if (typeof q.uatFrom === "string" && q.uatFrom) {
+      andFilters.push({
+        uatPlan: { gte: new Date(`${q.uatFrom.slice(0, 10)}T00:00:00.000Z`) },
+      });
+    }
+    if (typeof q.uatTo === "string" && q.uatTo) {
+      andFilters.push({
+        uatPlan: { lte: new Date(`${q.uatTo.slice(0, 10)}T00:00:00.000Z`) },
+      });
+    }
+    if (kw) {
+      andFilters.push({
+        OR: [
+          { feature: { contains: kw } },
+          { description: { contains: kw } },
+          { companyDisplay: { contains: kw } },
+          { ownerProductDisplay: { contains: kw } },
+          { moduleDisplay: { contains: kw } },
+        ],
+      });
+    }
+    if (andFilters.length) {
+      where.AND = andFilters;
+    }
+
+    const sortKey = SORTABLE.has(String(q.sort ?? ""))
+      ? String(q.sort)
+      : "uatPlan";
+    const dir = q.order === "desc" ? -1 : 1;
+
+    // 查询轻量排序键以严格保证空值排最后（与旧桥 100% 一致）
+    const candidates = await this.prisma.task.findMany({
+      where,
+      select: {
+        id: true,
+        wpsRecordId: true,
+        uatPlan: true,
+        openedAt: true,
+        priority: true,
+        statusDisplay: true,
+        companyDisplay: true,
+      },
+    });
+
+    const sortVal = (row: (typeof candidates)[number]): string => {
+      switch (sortKey) {
+        case "uatPlan":
+          return fmtDate(row.uatPlan) ?? "";
+        case "openedAt":
+          return fmtDate(row.openedAt) ?? "";
+        case "priority":
+          return row.priority ?? "";
+        case "status":
+          return row.statusDisplay ?? "";
+        case "id":
+          return row.wpsRecordId ?? "";
+        case "company":
+          return row.companyDisplay ?? "";
+        default:
+          return fmtDate(row.uatPlan) ?? "";
+      }
+    };
+
+    candidates.sort((a, b) => {
+      const av = sortVal(a);
+      const bv = sortVal(b);
+      if (av === bv) return 0;
+      if (av === "") return 1;
+      if (bv === "") return -1;
+      return (av > bv ? 1 : -1) * dir;
+    });
+
+    const total = candidates.length;
+    const size = Math.min(Math.max(Number(q.size) || 50, 1), 500);
+    const page = Math.max(Number(q.page) || 1, 1);
+    const slice = candidates.slice((page - 1) * size, page * size);
+    const pageIds = slice.map((c) => c.id);
+
+    const rows = pageIds.length
+      ? await this.prisma.task.findMany({
+          where: { id: { in: pageIds } },
+          include: { attachments: true },
+        })
+      : [];
+    const rowById = new Map(rows.map((r) => [r.id, r]));
+    const items = pageIds
+      .map((id) => rowById.get(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .map((r) => this.toDto(r));
+
+    const lastSuccess = await this.prisma.wpsSyncRun.findFirst({
+      where: { status: "SUCCESS" },
+      orderBy: { id: "desc" },
+      select: { finishedAt: true },
+    });
+
+    return {
+      total,
+      page,
+      size,
+      hasNext: page * size < total,
+      items,
+      fetchedAt: lastSuccess?.finishedAt?.toISOString() ?? null,
+    };
+  }
+
+  async getById(wpsRecordId: string, user?: AuthUser) {
+    const task = await this.prisma.task.findFirst({
+      where: {
+        wpsRecordId,
+        deletedAt: null,
+        ...this.scopeWhere(user),
+      },
+      include: {
+        attachments: true,
+        syncRecord: { select: { rawJson: true } },
+      },
+    });
+    if (!task) throw new NotFoundException("记录不存在");
+    const raw = (task.syncRecord?.rawJson ?? {}) as Record<string, unknown>;
+    return this.toDto(task, raw);
+  }
+
+  async getHistory(wpsRecordId: string, user?: AuthUser) {
+    const task = await this.prisma.task.findFirst({
+      where: { wpsRecordId, ...this.scopeWhere(user) },
+      select: { id: true, wpsRecordId: true, feature: true },
+    });
+    if (!task) throw new NotFoundException("记录不存在");
+    const items = await this.prisma.taskChange.findMany({
+      where: { taskId: task.id },
+      orderBy: { id: "desc" },
+      take: 200,
+    });
+    return { taskId: task.wpsRecordId, feature: task.feature, items };
+  }
+
+  async patchTask(
+    wpsRecordId: string,
+    rawBody: unknown,
+    user?: AuthUser,
+  ) {
+    const beforeTask = await this.prisma.task.findFirst({
+      where: { wpsRecordId, deletedAt: null, ...this.scopeWhere(user) },
+      include: {
+        attachments: true,
+        syncRecord: { select: { rawJson: true } },
+      },
+    });
+    if (!beforeTask) throw new NotFoundException("记录不存在");
+
+    const parsed = PatchTaskBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const bodyObj = (rawBody ?? {}) as Record<string, unknown>;
+      const fieldsObj = (bodyObj.fields ?? {}) as Record<string, unknown>;
+      const bad = Object.keys(fieldsObj).filter((k) => !WRITABLE_FIELD_SET.has(k));
+      if (bad.length) {
+        throw new BadRequestException(`不可修改的字段：${bad.join(", ")}`);
+      }
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; ") || "参数校验失败",
+      );
+    }
+
+    const { fields: patch, confirm, rev } = parsed.data;
+    const beforeDto = this.toDto(beforeTask);
+    const diff: Record<string, { from: unknown; to: unknown }> = {};
+    for (const [k, v] of Object.entries(patch)) {
+      const cur = (beforeDto as Record<string, unknown>)[k];
+      if (String(cur ?? "") !== String(v ?? "")) {
+        diff[k] = { from: cur ?? "", to: v ?? "" };
+      }
+    }
+
+    if (!Object.keys(diff).length) {
+      return { changed: false, task: beforeDto, diff };
+    }
+    if (!confirm) {
+      return { dryRun: true, diff, needConfirm: true };
+    }
+    if (rev !== undefined && rev !== beforeTask.rev) {
+      throw new ConflictException(
+        `数据已被他人修改（当前版本 ${beforeTask.rev}，提交版本 ${rev}），请刷新后重试`,
+      );
+    }
+
+    const wpsFields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(patch)) {
+      wpsFields[(FIELD as Record<string, string>)[k] ?? k] = toWpsField(k, v);
+    }
+
+    try {
+      await this.kdocs.updateRecord(beforeTask.wpsRecordId, wpsFields);
+    } catch (err) {
+      throw new BadGatewayException(
+        `写入 WPS 失败：${(err as Error)?.message ?? err}`,
+      );
+    }
+
+    const actor = user?.username || "api:anonymous";
+
+    // 回读 WPS 保持严格一致；若回读失败则按 patch 更新本地库并标 LOCAL_DIRTY
+    try {
+      const freshList = await this.kdocs.listRecords();
+      const fresh = freshList.find((r) => r.id === beforeTask.wpsRecordId);
+      if (fresh) {
+        await this.syncService.upsertSingleFromWps(fresh, undefined, actor);
+        const updated = await this.getById(beforeTask.wpsRecordId, user);
+        return { changed: true, diff, task: updated };
+      }
+    } catch {
+      /* fallback below */
+    }
+
+    const mergedRaw = {
+      ...((beforeTask.syncRecord?.rawJson ?? {}) as Record<string, unknown>),
+      ...wpsFields,
+    };
+    await this.syncService.upsertSingleFromWps(
+      { id: beforeTask.wpsRecordId, fields: mergedRaw },
+      undefined,
+      actor,
+    );
+    const updated = await this.getById(beforeTask.wpsRecordId, user);
+    return { changed: true, diff, task: updated };
+  }
+
+  async createTask(rawBody: unknown, user?: AuthUser) {
+    const parsed = CreateTaskBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const b = parsed.data;
+    const fields: Record<string, unknown> = {
+      [FIELD.companyAll]: [b.company],
+      [FIELD.feature]: b.feature,
+      [FIELD.status]: txt(b.status) || "待评审",
+      [FIELD.type]: txt(b.type) || "需求",
+      [FIELD.priority]: txt(b.priority) || "P2",
+    };
+    if (txt(b.module)) fields[FIELD.module] = txt(b.module);
+    if (txt(b.description)) fields[FIELD.description] = txt(b.description);
+    if (txt(b.uatPlan)) fields[FIELD.uatPlan] = toWpsField("uatPlan", b.uatPlan);
+
+    let res: any;
+    try {
+      res = await this.kdocs.createRecord(fields);
+    } catch (err) {
+      throw new BadGatewayException(
+        `新建失败（可能是字段类型不匹配）：${(err as Error)?.message ?? err}`,
+      );
+    }
+
+    const createdIdFromRes: string | undefined =
+      res?.detail?.records?.[0]?.id ?? res?.detail?.id;
+
+    const all = await this.kdocs.listRecords();
+    const createdWps =
+      (createdIdFromRes ? all.find((r) => r.id === createdIdFromRes) : undefined) ??
+      all[all.length - 1];
+
+    const actor = user?.username || "api:anonymous";
+    let recordDto: any = null;
+    if (createdWps) {
+      await this.syncService.upsertSingleFromWps(createdWps, [], actor);
+      recordDto = await this.getById(createdWps.id, user);
+    }
+
+    return {
+      created: true,
+      id: createdWps?.id ?? null,
+      record: recordDto,
+      raw: res,
+    };
+  }
+
+  async suspendTask(wpsRecordId: string, user?: AuthUser) {
+    const task = await this.prisma.task.findFirst({
+      where: { wpsRecordId, deletedAt: null, ...this.scopeWhere(user) },
+      include: {
+        attachments: true,
+        syncRecord: { select: { rawJson: true } },
+      },
+    });
+    if (!task) throw new NotFoundException("记录不存在");
+    if (isSuspendedStatus(task.statusDisplay)) {
+      return {
+        changed: false,
+        task: this.toDto(task),
+        note: "已经是挂起状态",
+      };
+    }
+
+    try {
+      await this.kdocs.updateRecord(task.wpsRecordId, {
+        [FIELD.status]: "已挂起",
+      });
+    } catch (err) {
+      throw new BadGatewayException(
+        `挂起失败：${(err as Error)?.message ?? err}`,
+      );
+    }
+
+    const actor = user?.username || "api:anonymous";
+    const mergedRaw = {
+      ...((task.syncRecord?.rawJson ?? {}) as Record<string, unknown>),
+      [FIELD.status]: "已挂起",
+    };
+    await this.syncService.upsertSingleFromWps(
+      { id: task.wpsRecordId, fields: mergedRaw },
+      undefined,
+      actor,
+    );
+    const updated = await this.getById(task.wpsRecordId, user);
+    return { changed: true, task: updated };
+  }
+}

@@ -1,0 +1,23 @@
+[Unit]
+Description=IMMP RD Task BI API (NestJS + Fastify + Prisma)
+After=network.target mysql.service mysqld.service
+
+[Service]
+Type=simple
+User=immp
+Group=immp
+WorkingDirectory=/opt/immp-bi
+EnvironmentFile=/opt/immp-bi/.env.production
+ExecStart=/usr/bin/node apps/api/dist/main.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=immp-api
+
+# 安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

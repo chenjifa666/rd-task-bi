@@ -1,0 +1,293 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum SyncTrigger {
+  SCHEDULE
+  MANUAL
+  REPROCESS
+  SNAPSHOT
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+  PARTIAL
+}
+
+enum SyncState {
+  SYNCED
+  LOCAL_DIRTY
+  CONFLICT
+  GONE
+}
+
+enum StatusCategory {
+  DONE
+  DEV
+  TODO
+  SUSPENDED
+}
+
+enum OwnerRole {
+  PRODUCT
+  BACKEND
+  FRONTEND
+  TEST
+}
+
+enum UserRole {
+  ADMIN
+  PM
+  DEV
+  VIEWER
+}
+
+model SyncLock {
+  lockName  String    @id @map("lock_name") @db.VarChar(64)
+  lockedBy  String?   @map("locked_by") @db.VarChar(128)
+  lockedAt  DateTime? @map("locked_at")
+  expiresAt DateTime? @map("expires_at")
+
+  @@map("sync_locks")
+}
+
+model WpsSyncRun {
+  id         Int         @id @default(autoincrement())
+  trigger    SyncTrigger @default(SCHEDULE)
+  status     SyncStatus  @default(RUNNING)
+  startedAt  DateTime    @default(now()) @map("started_at")
+  finishedAt DateTime?   @map("finished_at")
+  fetched    Int         @default(0)
+  created    Int         @default(0)
+  updated    Int         @default(0)
+  skipped    Int         @default(0)
+  deleted    Int         @default(0)
+  warnings   Json?
+  attempt    Int         @default(1)
+  error      String?     @db.Text
+
+  records WpsSyncRecord[]
+
+  @@index([startedAt])
+  @@map("wps_sync_runs")
+}
+
+model WpsSyncRecord {
+  id            Int       @id @default(autoincrement())
+  sheetId       Int       @map("sheet_id")
+  wpsRecordId   String    @map("wps_record_id") @db.VarChar(64)
+  rawJson       Json      @map("raw_json")
+  rawHash       String    @map("raw_hash") @db.Char(64)
+  firstSeenAt   DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at")
+  lastChangedAt DateTime  @default(now()) @map("last_changed_at")
+  lastSyncRunId Int?      @map("last_sync_run_id")
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  deletedAt     DateTime? @map("deleted_at")
+
+  lastSyncRun WpsSyncRun?        @relation(fields: [lastSyncRunId], references: [id], onDelete: SetNull)
+  versions    WpsRecordVersion[]
+  task        Task?
+
+  @@unique([sheetId, wpsRecordId])
+  @@index([rawHash])
+  @@map("wps_sync_records")
+}
+
+model WpsRecordVersion {
+  id           Int      @id @default(autoincrement())
+  syncRecordId Int      @map("sync_record_id")
+  rawJson      Json     @map("raw_json")
+  rawHash      String   @map("raw_hash") @db.Char(64)
+  fetchedAt    DateTime @default(now()) @map("fetched_at")
+  syncRunId    Int      @map("sync_run_id")
+
+  syncRecord WpsSyncRecord @relation(fields: [syncRecordId], references: [id], onDelete: Cascade)
+
+  @@unique([syncRecordId, rawHash])
+  @@map("wps_record_versions")
+}
+
+model Company {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(64)
+
+  tasks TaskCompany[]
+  users UserCompany[]
+
+  @@map("companies")
+}
+
+model Module {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(64)
+
+  tasks Task[]
+
+  @@map("modules")
+}
+
+model Person {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(64)
+
+  tasks TaskOwner[]
+
+  @@map("people")
+}
+
+model TaskStatus {
+  id        Int            @id @default(autoincrement())
+  name      String         @unique @db.VarChar(32)
+  category  StatusCategory @default(TODO)
+  sortOrder Int            @default(0) @map("sort_order")
+
+  tasks Task[]
+
+  @@map("task_statuses")
+}
+
+model Task {
+  id           Int     @id @default(autoincrement())
+  wpsRecordId  String  @unique @map("wps_record_id") @db.VarChar(64)
+  syncRecordId Int?    @unique @map("sync_record_id")
+  feature      String  @db.VarChar(500)
+  description  String  @db.Text
+  sourceText   String  @map("source_text") @db.Text
+  statusId     Int     @map("status_id")
+  statusDisplay String @map("status_display") @db.VarChar(32)
+  moduleId     Int?    @map("module_id")
+  moduleDisplay String @default("") @map("module_display") @db.VarChar(64)
+  type         String  @default("迭代") @db.VarChar(32)
+  priority     String  @default("P2") @db.VarChar(16)
+  platform     String  @default("") @db.VarChar(128)
+
+  companyDisplay       String @default("") @map("company_display") @db.VarChar(64)
+  companyAllDisplay    String @default("") @map("company_all_display") @db.VarChar(255)
+  ownerProductDisplay  String @default("") @map("owner_product_display") @db.VarChar(255)
+  ownerBackendDisplay  String @default("") @map("owner_backend_display") @db.VarChar(255)
+  ownerFrontendDisplay String @default("") @map("owner_frontend_display") @db.VarChar(255)
+  ownerTestDisplay     String @default("") @map("owner_test_display") @db.VarChar(255)
+
+  openedAt      DateTime? @map("opened_at") @db.Date
+  uatPlan       DateTime? @map("uat_plan") @db.Date
+  releaseActual DateTime? @map("release_actual") @db.Date
+  releaseKind   String    @default("") @map("release_kind") @db.VarChar(32)
+
+  workload         String @db.Text
+  progressText     String @default("") @map("progress_text") @db.VarChar(255)
+  testResult       String @default("") @map("test_result") @db.VarChar(64)
+  testResultRemark String @map("test_result_remark") @db.Text
+
+  syncState SyncState @default(SYNCED) @map("sync_state")
+  rev       Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  syncRecord  WpsSyncRecord? @relation(fields: [syncRecordId], references: [id], onDelete: SetNull)
+  status      TaskStatus     @relation(fields: [statusId], references: [id])
+  module      Module?        @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  companies   TaskCompany[]
+  owners      TaskOwner[]
+  changes     TaskChange[]
+  attachments Attachment[]
+
+  @@index([statusId, uatPlan])
+  @@index([companyDisplay, statusId])
+  @@index([uatPlan])
+  @@index([deletedAt])
+  @@map("tasks")
+}
+
+model TaskCompany {
+  taskId    Int     @map("task_id")
+  companyId Int     @map("company_id")
+  isPrimary Boolean @default(false) @map("is_primary")
+
+  task    Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, companyId])
+  @@index([companyId])
+  @@map("task_companies")
+}
+
+model TaskOwner {
+  taskId   Int       @map("task_id")
+  personId Int       @map("person_id")
+  role     OwnerRole
+
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, personId, role])
+  @@index([personId, role])
+  @@map("task_owners")
+}
+
+model TaskChange {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  field     String   @db.VarChar(64)
+  before    Json?
+  after     Json?
+  actor     String   @default("system:sync") @db.VarChar(64)
+  source    String   @default("sync") @db.VarChar(32)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("task_changes")
+}
+
+model Attachment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  uploadId  String   @map("upload_id") @db.VarChar(64)
+  name      String   @db.VarChar(255)
+  mime      String   @default("") @db.VarChar(64)
+  size      Int      @default(0)
+  cachePath String   @default("") @map("cache_path") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, uploadId])
+  @@index([uploadId])
+  @@map("attachments")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique @db.VarChar(64)
+  displayName  String   @map("display_name") @db.VarChar(64)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(DEV)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  companies UserCompany[]
+
+  @@map("users")
+}
+
+model UserCompany {
+  userId    Int @map("user_id")
+  companyId Int @map("company_id")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, companyId])
+  @@map("user_companies")
+}

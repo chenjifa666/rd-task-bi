@@ -12,8 +12,13 @@
     "dev": "node scripts/dev.mjs",
     "dev:lan": "node scripts/dev.mjs --lan",
     "dev:bridge": "pnpm -C apps/bridge dev",
+    "dev:api": "pnpm -C apps/api dev",
     "dev:web": "pnpm -C apps/web dev",
-    "build": "pnpm -C apps/web build",
-    "start": "pnpm -C apps/bridge start"
+    "build:shared": "pnpm -C packages/shared build",
+    "build:api": "pnpm -C packages/shared build && pnpm -C apps/api build",
+    "build": "pnpm -C packages/shared build && pnpm -C apps/web build && pnpm -C apps/api build",
+    "start": "pnpm -C apps/bridge start",
+    "start:api": "pnpm -C apps/api start",
+    "test": "pnpm -C apps/api test"
   }
 }

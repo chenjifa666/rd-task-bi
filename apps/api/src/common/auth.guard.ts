@@ -1,0 +1,93 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { JwtService } from "@nestjs/jwt";
+import type { UserRole } from "@prisma/client";
+import { ENV } from "../config/env";
+import { PrismaService } from "../prisma/prisma.service";
+import { AuthUser, IS_PUBLIC_KEY, ROLES_KEY } from "./auth.decorators";
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
+
+    const req = context.switchToHttp().getRequest();
+    const token = this.extractToken(req);
+
+    let user: AuthUser | null = null;
+    if (token) {
+      try {
+        const payload = await this.jwtService.verifyAsync<{ sub: number }>(token, {
+          secret: ENV.jwtSecret,
+        });
+        const dbUser = await this.prisma.user.findUnique({
+          where: { id: payload.sub },
+          include: { companies: { select: { companyId: true } } },
+        });
+        if (dbUser && dbUser.isActive) {
+          user = {
+            id: dbUser.id,
+            username: dbUser.username,
+            displayName: dbUser.displayName,
+            role: dbUser.role,
+            companyIds: dbUser.companies.map((c) => c.companyId),
+          };
+        }
+      } catch {
+        user = null;
+      }
+    }
+
+    if (!user) {
+      if (!ENV.authRequired) {
+        user = {
+          id: 0,
+          username: "local:dev",
+          displayName: "本地开发",
+          role: "ADMIN",
+          companyIds: [],
+        };
+      } else {
+        throw new UnauthorizedException("未登录或登录已过期");
+      }
+    }
+
+    req.user = user;
+
+    const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (requiredRoles?.length && !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException("无权执行该操作");
+    }
+
+    return true;
+  }
+
+  private extractToken(req: any): string | null {
+    const cookieToken = req.cookies?.immp_token;
+    if (typeof cookieToken === "string" && cookieToken) return cookieToken;
+    const auth = req.headers?.authorization;
+    if (typeof auth === "string" && auth.startsWith("Bearer ")) {
+      return auth.slice(7).trim();
+    }
+    return null;
+  }
+}
