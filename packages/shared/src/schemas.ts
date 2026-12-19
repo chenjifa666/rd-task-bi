@@ -53,3 +53,18 @@ export const LoginBodySchema = z.object({
 });
 
 export type LoginBodyDto = z.infer<typeof LoginBodySchema>;
+
+export const UpdateProfileBodySchema = z.object({
+  displayName: z.string().trim().min(1, "显示名称不能为空").max(64).optional(),
+  wpsOwnerName: z.string().trim().max(64).nullable().optional(),
+  wpsAccount: z.string().trim().max(128).nullable().optional(),
+});
+
+export type UpdateProfileBodyDto = z.infer<typeof UpdateProfileBodySchema>;
+
+export const ChangePasswordBodySchema = z.object({
+  oldPassword: z.string().min(1, "请输入当前密码"),
+  newPassword: z.string().min(6, "新密码长度不能少于 6 位").max(128),
+});
+
+export type ChangePasswordBodyDto = z.infer<typeof ChangePasswordBodySchema>;

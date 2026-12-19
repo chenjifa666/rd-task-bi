@@ -39,7 +39,11 @@ export class AuthGuard implements CanActivate {
         });
         const dbUser = await this.prisma.user.findUnique({
           where: { id: payload.sub },
-          include: { companies: { select: { companyId: true } } },
+          include: {
+            companies: {
+              include: { company: { select: { id: true, name: true } } },
+            },
+          },
         });
         if (dbUser && dbUser.isActive) {
           user = {
@@ -47,7 +51,10 @@ export class AuthGuard implements CanActivate {
             username: dbUser.username,
             displayName: dbUser.displayName,
             role: dbUser.role,
+            wpsOwnerName: dbUser.wpsOwnerName,
+            wpsAccount: dbUser.wpsAccount,
             companyIds: dbUser.companies.map((c) => c.companyId),
+            companyNames: dbUser.companies.map((c) => c.company.name),
           };
         }
       } catch {
@@ -62,7 +69,10 @@ export class AuthGuard implements CanActivate {
           username: "local:dev",
           displayName: "本地开发",
           role: "ADMIN",
+          wpsOwnerName: null,
+          wpsAccount: null,
           companyIds: [],
+          companyNames: [],
         };
       } else {
         throw new UnauthorizedException("未登录或登录已过期");

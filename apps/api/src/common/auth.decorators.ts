@@ -12,7 +12,10 @@ export interface AuthUser {
   username: string;
   displayName: string;
   role: UserRole;
+  wpsOwnerName: string | null;
+  wpsAccount: string | null;
   companyIds: number[];
+  companyNames: string[];
 }
 
 export const CurrentUser = createParamDecorator(

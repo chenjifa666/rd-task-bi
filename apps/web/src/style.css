@@ -166,8 +166,21 @@ body {
   border-radius: 0;
   border: 1px solid var(--border);
   background: var(--surface-soft);
+  font-family: var(--sans);
   font-size: 12.5px;
   color: var(--ink-2);
+  transition: background-color 0.14s, border-color 0.14s;
+}
+.user-chip.clickable {
+  cursor: pointer;
+}
+.user-chip.clickable:hover {
+  background: var(--hover);
+  border-color: #cbd5e1;
+}
+.user-caret {
+  color: var(--dim);
+  margin-left: 2px;
 }
 .user-av {
   width: 22px; height: 22px;
@@ -178,6 +191,16 @@ body {
   font-weight: 700;
   display: grid;
   place-items: center;
+  flex: none;
+}
+.user-name {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.user-logout-btn {
+  padding: 2px 4px;
+  height: auto;
 }
 
 /* ===== 主体骨架（240px 左侧栏 + 主区） ===== */
@@ -406,6 +429,16 @@ body {
 }
 .pin-me-link:hover { background: var(--primary-soft); border-color: var(--primary); }
 
+.focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.focus-create-btn {
+  height: 32px;
+  padding: 0 14px;
+}
 .stat-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stat-pill {
   display: flex;
@@ -1104,18 +1137,250 @@ body {
   color: var(--ink-2) !important;
 }
 
-/* ===== 登录弹窗品牌卡片 ===== */
-.login-brand {
+/* ===== 独立全屏登录页（利落直角版） ===== */
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
+.login-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
+  gap: 12px;
+  padding: 22px 24px 18px;
   border-bottom: 1px solid var(--border-soft);
 }
-.login-brand-sub {
+.login-mark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: 0;
+  flex: none;
+}
+.login-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.login-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.login-sub {
+  font-size: 12.5px;
+  color: var(--dim);
+  line-height: 1.3;
+}
+.login-body {
+  padding: 20px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login-error {
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-radius: 0;
+}
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.login-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.login-submit {
+  width: 100%;
+  height: 38px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.login-back {
+  width: 100%;
+  height: 34px;
+  margin-left: 0 !important;
+}
+.login-foot {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-soft);
   font-size: 12px;
   color: var(--dim);
+}
+
+/* ===== 顶栏下拉菜单直角覆写 ===== */
+.el-dropdown-menu {
+  border-radius: 0 !important;
+  padding: 4px 0 !important;
+}
+.el-dropdown-menu__item {
+  font-size: 13px !important;
+  color: var(--ink-2) !important;
+}
+.el-dropdown-menu__item:hover {
+  background: var(--surface-soft) !important;
+  color: var(--primary) !important;
+}
+
+/* ===== 个人信息页面（利落直角版） ===== */
+.profile-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 36px;
+  background: var(--bg);
+}
+.profile-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.profile-topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.profile-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.profile-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.profile-sub {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.profile-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--ink-2);
+  font-size: 13px;
+  border-radius: 0;
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 820px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.profile-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
+.profile-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.profile-card-body {
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.profile-row {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.profile-row .pk {
+  color: var(--muted);
+  font-weight: 500;
+}
+.profile-row .pv {
+  color: var(--ink);
+}
+.profile-row .pv.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.role-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 0;
+}
+.profile-divider {
+  height: 1px;
+  background: var(--border-soft);
+  margin: 4px 0;
+}
+.profile-form-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pf-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pf-hint {
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+.profile-actions {
+  margin-top: 4px;
+  display: flex;
+  justify-content: flex-start;
 }
 .identity-list {
   display: flex;

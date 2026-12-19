@@ -7,7 +7,12 @@ import {
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { UserRole } from "@prisma/client";
-import { LoginBodySchema } from "@immp/shared";
+import {
+  ChangePasswordBodySchema,
+  LoginBodySchema,
+  UpdateProfileBodySchema,
+} from "@immp/shared";
+import type { AuthUser } from "../common/auth.decorators";
 import { ENV } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -33,6 +38,27 @@ export class AuthService {
     @Inject(JwtService) private readonly jwtService: JwtService,
   ) {}
 
+  private toAuthUser(dbUser: {
+    id: number;
+    username: string;
+    displayName: string;
+    role: UserRole;
+    wpsOwnerName: string | null;
+    wpsAccount: string | null;
+    companies: Array<{ companyId: number; company: { name: string } }>;
+  }): AuthUser {
+    return {
+      id: dbUser.id,
+      username: dbUser.username,
+      displayName: dbUser.displayName,
+      role: dbUser.role,
+      wpsOwnerName: dbUser.wpsOwnerName,
+      wpsAccount: dbUser.wpsAccount,
+      companyIds: dbUser.companies.map((c) => c.companyId),
+      companyNames: dbUser.companies.map((c) => c.company.name),
+    };
+  }
+
   async login(rawBody: unknown) {
     const parsed = LoginBodySchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -43,7 +69,9 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { username: parsed.data.username },
-      include: { companies: { select: { companyId: true } } },
+      include: {
+        companies: { include: { company: { select: { name: true } } } },
+      },
     });
     if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
       throw new UnauthorizedException("用户名或密码错误");
@@ -56,14 +84,67 @@ export class AuthService {
 
     return {
       token,
-      user: {
-        id: user.id,
-        username: user.username,
-        displayName: user.displayName,
-        role: user.role,
-        companyIds: user.companies.map((c) => c.companyId),
-      },
+      user: this.toAuthUser(user),
     };
+  }
+
+  async updateProfile(userId: number, rawBody: unknown) {
+    if (!userId) {
+      throw new BadRequestException("当前为本地免密模式，请先登录具体账号后再保存个人资料");
+    }
+    const parsed = UpdateProfileBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const data: {
+      displayName?: string;
+      wpsOwnerName?: string | null;
+      wpsAccount?: string | null;
+    } = {};
+    if (parsed.data.displayName !== undefined) {
+      data.displayName = parsed.data.displayName;
+    }
+    if (parsed.data.wpsOwnerName !== undefined) {
+      data.wpsOwnerName = parsed.data.wpsOwnerName || null;
+    }
+    if (parsed.data.wpsAccount !== undefined) {
+      data.wpsAccount = parsed.data.wpsAccount || null;
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data,
+      include: {
+        companies: { include: { company: { select: { name: true } } } },
+      },
+    });
+    return this.toAuthUser(updated);
+  }
+
+  async changePassword(userId: number, rawBody: unknown) {
+    if (!userId) {
+      throw new BadRequestException("当前为本地免密模式，请先登录具体账号后再修改密码");
+    }
+    const parsed = ChangePasswordBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException("账号不存在或已停用");
+    }
+    if (!verifyPassword(parsed.data.oldPassword, user.passwordHash)) {
+      throw new BadRequestException("当前密码不正确");
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: hashPassword(parsed.data.newPassword) },
+    });
+    return { ok: true };
   }
 
   async ensureUser(

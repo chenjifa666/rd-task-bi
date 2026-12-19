@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Query, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { AuthUser, CurrentUser, Public, Roles } from "../common/auth.decorators";
 import { ENV } from "../config/env";
@@ -43,6 +43,18 @@ export class AuthController {
   @Get("auth/me")
   me(@CurrentUser() user?: AuthUser) {
     return { user, authRequired: ENV.authRequired };
+  }
+
+  @Patch("auth/profile")
+  async updateProfile(@Body() body: unknown, @CurrentUser() user?: AuthUser) {
+    const updated = await this.authService.updateProfile(user?.id ?? 0, body);
+    return { user: updated };
+  }
+
+  @Post("auth/change-password")
+  @HttpCode(200)
+  changePassword(@Body() body: unknown, @CurrentUser() user?: AuthUser) {
+    return this.authService.changePassword(user?.id ?? 0, body);
   }
 
   @Get("audit")

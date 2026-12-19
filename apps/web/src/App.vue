@@ -18,6 +18,8 @@ import {
   User,
 } from "@element-plus/icons-vue";
 import UatDateSelect from "./components/UatDateSelect.vue";
+import LoginView from "./components/LoginView.vue";
+import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
 
 interface Attachment {
   name: string;
@@ -158,17 +160,19 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
     authRequired.value = true;
-    loginOpen.value = true;
+    showLoginPage.value = true;
   }
   if (!res.ok) throw new Error((data as any).error ?? `HTTP ${res.status}`);
   return data as T;
 }
 
-const authUser = ref<{ username: string; displayName: string; role: string } | null>(null);
+const authUser = ref<ProfileUser | null>(null);
 const authRequired = ref(false);
-const loginOpen = ref(false);
+const authChecked = ref(false);
+const showLoginPage = ref(false);
+const activeView = ref<"tasks" | "profile">("tasks");
 const loginLoading = ref(false);
-const loginForm = reactive({ username: "admin", password: "" });
+const loginError = ref("");
 
 const meta = ref<Meta>({
   companies: [],
@@ -218,9 +222,19 @@ const ownerSearch = ref("");
 const colMode = ref<"standard" | "full">("standard");
 const statusColPopOpen = ref(false);
 
+function myOwnerStorageKey() {
+  const u = authUser.value?.username;
+  return u && u !== "local:dev" ? `${MY_OWNER_STORAGE_KEY}:${u}` : MY_OWNER_STORAGE_KEY;
+}
+
 const savedMyOwner = ref(
   typeof localStorage !== "undefined" ? localStorage.getItem(MY_OWNER_STORAGE_KEY) || "" : "",
 );
+
+function syncSavedMyOwnerFromStorage() {
+  if (typeof localStorage === "undefined") return;
+  savedMyOwner.value = localStorage.getItem(myOwnerStorageKey()) || "";
+}
 const identityDialogOpen = ref(false);
 
 const detail = ref<Task | null>(null);
@@ -305,16 +319,41 @@ const activeBucket = computed<"all" | "todo" | "dev" | "overdue" | "">(() => {
 
 const resolvedMyOwner = computed(() => {
   const names = new Set(meta.value.people.map((p) => p.name));
-  if (savedMyOwner.value && names.has(savedMyOwner.value)) return savedMyOwner.value;
+  // 优先读取数据库绑定的 WPS 处理人，其次匹配显示名称，最后读本地缓存
+  if (authUser.value?.wpsOwnerName && names.has(authUser.value.wpsOwnerName)) {
+    return authUser.value.wpsOwnerName;
+  }
   if (authUser.value?.displayName && names.has(authUser.value.displayName)) {
     return authUser.value.displayName;
   }
+  if (savedMyOwner.value && names.has(savedMyOwner.value)) return savedMyOwner.value;
   return "";
 });
 
 const isFocusingMe = computed(() =>
   Boolean(resolvedMyOwner.value && filters.owner === resolvedMyOwner.value),
 );
+
+const topbarUser = computed(() => {
+  if (authUser.value && authUser.value.username !== "local:dev") {
+    return {
+      name: authUser.value.displayName,
+      title: `${authUser.value.displayName}（${authUser.value.username}）`,
+    };
+  }
+  if (resolvedMyOwner.value) {
+    return {
+      name: resolvedMyOwner.value,
+      title: authUser.value
+        ? `${resolvedMyOwner.value}（${authUser.value.username}）`
+        : `${resolvedMyOwner.value}（本地视角）`,
+    };
+  }
+  return {
+    name: authUser.value?.displayName || "未登录",
+    title: authUser.value?.username || "点击右侧按钮登录",
+  };
+});
 
 const focusTitle = computed(() => {
   const parts: string[] = [];
@@ -528,17 +567,45 @@ function handleFocusMe() {
   loadList();
 }
 
-function setMyOwner(name: string) {
-  savedMyOwner.value = name;
-  if (typeof localStorage !== "undefined") {
-    localStorage.setItem(MY_OWNER_STORAGE_KEY, name);
+function syncRoutePath(target: "tasks" | "profile" | "login") {
+  if (typeof window === "undefined") return;
+  const current = window.location.pathname;
+  const search = target === "tasks" ? window.location.search : "";
+  const desired = target === "tasks" ? `/${search}` : `/${target}`;
+  if (current !== (target === "tasks" ? "/" : `/${target}`)) {
+    window.history.replaceState(null, "", desired);
   }
-  identityDialogOpen.value = false;
-  filters.owner = name;
-  page.value = 1;
-  loadScopedStats();
-  loadList();
-  ElMessage.success(`已设置「${name}」为我的任务默认视角`);
+}
+
+function openProfileView() {
+  activeView.value = "profile";
+  syncRoutePath("profile");
+}
+
+function backToTasksView() {
+  activeView.value = "tasks";
+  syncRoutePath("tasks");
+}
+
+function onProfileUpdated(updated: ProfileUser) {
+  authUser.value = updated;
+  if (updated.wpsOwnerName) {
+    const names = new Set(meta.value.people.map((p) => p.name));
+    if (names.has(updated.wpsOwnerName)) {
+      filters.owner = updated.wpsOwnerName;
+      page.value = 1;
+      loadScopedStats();
+      loadList();
+    }
+  }
+}
+
+function handleUserMenu(cmd: string) {
+  if (cmd === "profile") {
+    openProfileView();
+  } else if (cmd === "logout") {
+    doLogout();
+  }
 }
 
 function openTask(t: Task) {
@@ -640,9 +707,14 @@ const syncText = computed(() => {
 });
 
 async function bootstrapData(openId: string | null) {
+  syncSavedMyOwnerFromStorage();
   await loadSync();
   if (!sync.value.count) await doSync();
-  await Promise.all([loadMeta(), loadStats(), loadDateCounts(), loadList()]);
+  await Promise.all([loadMeta(), loadStats(), loadDateCounts()]);
+  if (!filters.owner && resolvedMyOwner.value) {
+    filters.owner = resolvedMyOwner.value;
+  }
+  await Promise.all([loadScopedStats(), loadList()]);
   if (openId) {
     try {
       const t = await api<Task>(`/api/tasks/${openId}`);
@@ -653,27 +725,48 @@ async function bootstrapData(openId: string | null) {
   }
 }
 
-async function submitLogin() {
-  if (!loginForm.username || !loginForm.password) {
-    return ElMessage.warning("请输入用户名和密码");
+function setMyOwner(name: string) {
+  savedMyOwner.value = name;
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(myOwnerStorageKey(), name);
   }
+  identityDialogOpen.value = false;
+  filters.owner = name;
+  page.value = 1;
+  loadScopedStats();
+  loadList();
+  ElMessage.success(`已设置「${name}」为我的任务默认视角`);
+}
+
+async function submitLogin(payload: { username: string; password: string }) {
+  if (!payload.username || !payload.password) {
+    loginError.value = "请输入账号和密码";
+    return;
+  }
+  loginError.value = "";
   loginLoading.value = true;
   try {
-    const r = await api<{ user: { username: string; displayName: string; role: string } }>(
+    const r = await api<{ user: ProfileUser }>(
       "/api/auth/login",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(loginForm),
+        body: JSON.stringify(payload),
       },
     );
     authUser.value = r.user;
-    loginOpen.value = false;
-    loginForm.password = "";
+    showLoginPage.value = false;
+    activeView.value = "tasks";
+    syncRoutePath("tasks");
+    filters.owner = "";
+    scopedStats.value = null;
     const sp = new URLSearchParams(location.search);
     await bootstrapData(sp.get("open"));
   } catch (e: any) {
-    ElMessage.error(e.message ?? "登录失败");
+    const msg = String(e?.message ?? "");
+    loginError.value = msg.includes("404") || msg.includes("Not Found")
+      ? "当前连接的是本地无库桥（8788），请切换至正式后端（8789）后再登录"
+      : msg || "登录失败，请检查账号或密码";
   } finally {
     loginLoading.value = false;
   }
@@ -682,7 +775,50 @@ async function submitLogin() {
 async function doLogout() {
   await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => undefined);
   authUser.value = null;
-  loginOpen.value = true;
+  filters.owner = "";
+  scopedStats.value = null;
+  rows.value = [];
+  total.value = 0;
+  detail.value = null;
+  loginError.value = "";
+  activeView.value = "tasks";
+  showLoginPage.value = true;
+  syncRoutePath("login");
+}
+
+async function initSession(openId: string | null) {
+  const initialPath = typeof window !== "undefined" ? window.location.pathname : "/";
+  try {
+    const res = await fetch("/api/auth/me", { credentials: "include" });
+    if (res.status === 401) {
+      authRequired.value = true;
+      showLoginPage.value = true;
+      authChecked.value = true;
+      syncRoutePath("login");
+      return;
+    }
+    if (res.ok) {
+      const me = await res.json();
+      authUser.value = me.user ?? null;
+      authRequired.value = Boolean(me.authRequired);
+    }
+  } catch {
+    /* ignore */
+  }
+  showLoginPage.value = false;
+  authChecked.value = true;
+  if (initialPath === "/profile") {
+    activeView.value = "profile";
+  } else {
+    activeView.value = "tasks";
+    syncRoutePath("tasks");
+  }
+  await bootstrapData(openId);
+}
+
+async function backToLocalWorkspace() {
+  const sp = new URLSearchParams(location.search);
+  await initSession(sp.get("open"));
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -696,22 +832,7 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   const sp = new URLSearchParams(location.search);
   if (sp.get("q")) filters.q = sp.get("q")!;
-  try {
-    const res = await fetch("/api/auth/me", { credentials: "include" });
-    if (res.status === 401) {
-      authRequired.value = true;
-      loginOpen.value = true;
-      return;
-    }
-    if (res.ok) {
-      const me = await res.json();
-      authUser.value = me.user ?? null;
-      authRequired.value = Boolean(me.authRequired);
-    }
-  } catch {
-    /* ignore */
-  }
-  await bootstrapData(sp.get("open"));
+  await initSession(sp.get("open"));
 });
 
 onBeforeUnmount(() => {
@@ -720,7 +841,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app">
+  <LoginView
+    v-if="showLoginPage"
+    :loading="loginLoading"
+    :error="loginError"
+    :allow-back="!authRequired"
+    @submit="submitLogin"
+    @back="backToLocalWorkspace"
+  />
+
+  <div v-else-if="authChecked" class="app">
     <header class="topbar">
       <div class="brand">
         <div class="mark">IMP</div>
@@ -750,23 +880,34 @@ onBeforeUnmount(() => {
       </button>
 
       <el-button :loading="sync.syncing" :icon="Refresh" @click="doSync">同步 WPS</el-button>
-      <el-button type="primary" :icon="Plus" @click="createOpen = true">新建任务</el-button>
 
-      <div v-if="authRequired && authUser" class="user-chip">
-        <span class="user-av">{{ authUser.displayName.slice(0, 1) }}</span>
-        <span>{{ authUser.displayName }}</span>
-        <el-button
-          text
-          size="small"
-          :icon="SwitchButton"
-          title="退出登录"
-          style="padding: 2px 4px; height: auto"
-          @click="doLogout"
-        />
-      </div>
+      <el-dropdown trigger="click" @command="handleUserMenu">
+        <button type="button" class="user-chip clickable" :title="topbarUser.title">
+          <span class="user-av">{{ topbarUser.name.slice(0, 1) }}</span>
+          <span class="user-name">{{ topbarUser.name }}</span>
+          <el-icon :size="12" class="user-caret"><CaretBottom /></el-icon>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="profile" :icon="User">个人信息</el-dropdown-item>
+            <el-dropdown-item command="logout" :icon="SwitchButton" divided>
+              {{ authRequired || (authUser && authUser.id > 0) ? "退出登录" : "登录账号" }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </header>
 
-    <div class="shell">
+    <ProfileView
+      v-if="activeView === 'profile'"
+      :user="authUser"
+      :people="meta.people"
+      @back="backToTasksView"
+      @updated="onProfileUpdated"
+      @go-login="doLogout"
+    />
+
+    <div v-else class="shell">
       <!-- 左侧极简菜单：仅保留「全部任务」「公司」「处理人」 -->
       <aside class="rail">
         <div class="all-btn" :class="{ on: !hasFilter() }" @click="clearAll()">
@@ -866,7 +1007,17 @@ onBeforeUnmount(() => {
             <p class="focus-sub">{{ focusSubtitle }}</p>
           </div>
 
-          <div class="stat-pills">
+          <div class="focus-actions">
+            <el-button
+              type="primary"
+              :icon="Plus"
+              class="focus-create-btn"
+              @click="createOpen = true"
+            >
+              新建任务
+            </el-button>
+
+            <div class="stat-pills">
             <div
               class="stat-pill"
               :class="{ active: activeBucket === 'all' }"
@@ -899,6 +1050,7 @@ onBeforeUnmount(() => {
               <span class="sp-k">逾期</span>
               <span class="sp-v">{{ displayStats.overdue }}</span>
             </div>
+          </div>
           </div>
         </section>
 
@@ -1428,42 +1580,6 @@ onBeforeUnmount(() => {
       <template #footer>
         <el-button @click="createOpen = false">取消</el-button>
         <el-button type="primary" @click="createTask">写入 WPS</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 登录 -->
-    <el-dialog
-      v-model="loginOpen"
-      title="登录工作台"
-      width="400px"
-      :close-on-click-modal="false"
-      :close-on-press-escape="false"
-      :show-close="false"
-    >
-      <div class="login-brand">
-        <div class="mark">IMP</div>
-        <div>
-          <div style="font-size: 15px; font-weight: 700; color: var(--ink)">产研任务 BI</div>
-          <div class="login-brand-sub">WPS 多维表格实时协同看板</div>
-        </div>
-      </div>
-      <div class="field">
-        <span class="fk">账号</span>
-        <el-input v-model="loginForm.username" @keyup.enter="submitLogin" />
-      </div>
-      <div class="field">
-        <span class="fk">密码</span>
-        <el-input
-          v-model="loginForm.password"
-          type="password"
-          show-password
-          @keyup.enter="submitLogin"
-        />
-      </div>
-      <template #footer>
-        <el-button type="primary" style="width: 100%" :loading="loginLoading" @click="submitLogin">
-          登录
-        </el-button>
       </template>
     </el-dialog>
   </div>
