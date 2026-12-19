@@ -10,3 +10,6 @@
   - 视觉参考原型：[docs/UI/plan-1-feishu-arco-bi.html](docs/UI/plan-1-feishu-arco-bi.html)
   - 样式约束规则：[.agents/rules/ui-style.md](.agents/rules/ui-style.md)
 - **禁止**回退到旧版暖纸色（`#f6f5f2` / `#1c1b19`）或 Element Plus 默认天蓝光晕与未定义规范的新配色方案。
+
+## 开发与校验约定
+- **每次修改前端代码后，默认无需执行 `vue-tsc --noEmit` 与 `vite build`**，仅在用户明确要求类型检查或生产打包时执行。

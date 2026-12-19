@@ -9,6 +9,7 @@ import {
   DCaret,
   Filter,
   Grid,
+  OfficeBuilding,
   Picture,
   Plus,
   Refresh,
@@ -208,13 +209,13 @@ const filters = reactive({
   uatDates: defaultUatDates(),
 });
 
-const open = reactive({ company: true, owner: true });
+const open = reactive({ company: false, owner: true });
 const toggle = (k: "company" | "owner") => {
   open[k] = !open[k];
 };
 
 const ownerSearch = ref("");
-const colMode = ref<"merged" | "full">("merged");
+const colMode = ref<"standard" | "full">("standard");
 const statusColPopOpen = ref(false);
 
 const savedMyOwner = ref(
@@ -776,58 +777,64 @@ onBeforeUnmount(() => {
 
         <div class="mgroup">
           <div class="mhead" :class="{ open: open.company, active: !!filters.company }" @click="toggle('company')">
+            <el-icon :size="15"><OfficeBuilding /></el-icon>
             <span>公司</span>
             <span v-if="meta.companies.length" class="cnt">{{ meta.companies.length }}</span>
-            <span class="chev"><el-icon><ArrowRight /></el-icon></span>
+            <span class="chev"><el-icon :size="12"><ArrowRight /></el-icon></span>
           </div>
-          <div v-show="open.company">
-            <div
-              v-for="c in meta.companies"
-              :key="c"
-              class="r-item"
-              :class="{ on: filters.company === c }"
-              @click="pick('company', c)"
-            >
-              <span class="dot" :style="{ background: companyColor(c) }" />
-              <span class="ell">{{ c }}</span>
-              <span class="r-num">{{ meta.counts.companies[c] ?? 0 }}</span>
+          <div class="mbody-collapse" :class="{ open: open.company }">
+            <div class="mbody-inner">
+              <div
+                v-for="c in meta.companies"
+                :key="c"
+                class="r-item"
+                :class="{ on: filters.company === c }"
+                @click="pick('company', c)"
+              >
+                <span class="dot" :style="{ background: companyColor(c) }" />
+                <span class="ell">{{ c }}</span>
+                <span class="r-num">{{ meta.counts.companies[c] ?? 0 }}</span>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="mgroup">
           <div class="mhead" :class="{ open: open.owner, active: !!filters.owner }" @click="toggle('owner')">
+            <el-icon :size="15"><User /></el-icon>
             <span>处理人</span>
             <span v-if="meta.people.length" class="cnt">{{ meta.people.length }}</span>
-            <span class="chev"><el-icon><ArrowRight /></el-icon></span>
+            <span class="chev"><el-icon :size="12"><ArrowRight /></el-icon></span>
           </div>
-          <div v-show="open.owner">
-            <div class="rail-search">
-              <el-icon class="rail-search-ico"><Search /></el-icon>
-              <input v-model="ownerSearch" type="text" placeholder="快速找人…" />
-              <button
-                v-if="ownerSearch"
-                class="rail-search-clear"
-                type="button"
-                aria-label="清空找人"
-                @click="ownerSearch = ''"
+          <div class="mbody-collapse" :class="{ open: open.owner }">
+            <div class="mbody-inner">
+              <div class="rail-search">
+                <el-icon class="rail-search-ico"><Search /></el-icon>
+                <input v-model="ownerSearch" type="text" placeholder="快速找人…" />
+                <button
+                  v-if="ownerSearch"
+                  class="rail-search-clear"
+                  type="button"
+                  aria-label="清空找人"
+                  @click="ownerSearch = ''"
+                >
+                  <el-icon :size="12"><Close /></el-icon>
+                </button>
+              </div>
+              <div
+                v-for="p in filteredPeople"
+                :key="p.name"
+                class="r-item"
+                :class="{ on: filters.owner === p.name }"
+                :title="`产品 ${p.product} · 后端 ${p.backend} · 前端 ${p.frontend} · 测试 ${p.test}`"
+                @click="pick('owner', p.name)"
               >
-                <el-icon :size="12"><Close /></el-icon>
-              </button>
-            </div>
-            <div
-              v-for="p in filteredPeople"
-              :key="p.name"
-              class="r-item"
-              :class="{ on: filters.owner === p.name }"
-              :title="`产品 ${p.product} · 后端 ${p.backend} · 前端 ${p.frontend} · 测试 ${p.test}`"
-              @click="pick('owner', p.name)"
-            >
-              <span class="person-av" :style="{ background: avatarStyle(p.name).bg, color: avatarStyle(p.name).fg }">
-                {{ p.name.slice(0, 1) }}
-              </span>
-              <span class="ell">{{ p.name }}</span>
-              <span class="r-num">{{ p.total }}</span>
+                <span class="person-av" :style="{ background: avatarStyle(p.name).bg, color: avatarStyle(p.name).fg }">
+                  {{ p.name.slice(0, 1) }}
+                </span>
+                <span class="ell">{{ p.name }}</span>
+                <span class="r-num">{{ p.total }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -895,117 +902,121 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <!-- 一体化表格工作区（筛选、状态多选、列表、分页） -->
-        <section class="tbl-card">
-          <div class="tbl-top">
-            <div class="tbl-controls">
-              <el-input
-                v-model="filters.q"
-                class="search-input"
-                placeholder="搜索 功能 / 描述 / 模块 / 公司 / 处理人"
-                clearable
-                @keyup.enter="page = 1; loadList()"
-                @clear="page = 1; loadList()"
-              >
-                <template #prefix>
-                  <el-icon><Search /></el-icon>
-                </template>
-              </el-input>
+        <!-- 独立搜索与筛选区域 -->
+        <section class="filter-panel">
+          <div class="tbl-controls">
+            <el-input
+              v-model="filters.q"
+              class="search-input"
+              placeholder="搜索 功能 / 描述 / 模块 / 公司 / 处理人"
+              clearable
+              @keyup.enter="page = 1; loadList()"
+              @clear="page = 1; loadList()"
+            >
+              <template #prefix>
+                <el-icon><Search /></el-icon>
+              </template>
+            </el-input>
 
-              <UatDateSelect
-                v-model="filters.uatDates"
-                :counts="dateCounts"
-                @change="page = 1; loadList()"
-              />
+            <UatDateSelect
+              v-model="filters.uatDates"
+              :counts="dateCounts"
+              @change="page = 1; loadList()"
+            />
 
+            <button
+              type="button"
+              class="filter-chip-btn"
+              :class="{ 'warn-on': filters.overdue }"
+              @click="toggleOverdueOnly"
+            >
+              仅看逾期
+            </button>
+
+            <div class="seg">
               <button
                 type="button"
-                class="filter-chip-btn"
-                :class="{ 'warn-on': filters.overdue }"
-                @click="toggleOverdueOnly"
+                :class="{ on: colMode === 'standard' }"
+                @click="colMode = 'standard'"
               >
-                仅看逾期
-              </button>
-
-              <div class="seg">
-                <button
-                  type="button"
-                  :class="{ on: colMode === 'merged' }"
-                  @click="colMode = 'merged'"
-                >
-                  舒适双行
-                </button>
-                <button
-                  type="button"
-                  :class="{ on: colMode === 'full' }"
-                  @click="colMode = 'full'"
-                >
-                  全量 13 列
-                </button>
-              </div>
-
-              <el-button v-if="hasFilter()" text @click="clearAll()">清空筛选</el-button>
-
-              <span class="summary-meta">
-                共 {{ total }} 条 · 第 {{ page }} 页 · {{ sort }} {{ order.toUpperCase() }}
-              </span>
-            </div>
-
-            <!-- 状态移入表格顶部可多选胶囊条 -->
-            <div class="status-strip">
-              <span class="strip-lbl">状态筛选：</span>
-              <button
-                type="button"
-                class="st-filter-pill"
-                :class="{ on: filters.status.length === 0 }"
-                @click="clearStatuses()"
-              >
-                全部
+                标准 12 列
               </button>
               <button
-                v-for="s in orderedStatuses"
-                :key="s"
                 type="button"
-                class="st-filter-pill"
-                :class="{ on: filters.status.includes(s) }"
-                @click="pickStatus(s)"
+                :class="{ on: colMode === 'full' }"
+                @click="colMode = 'full'"
               >
-                <span>{{ s }}</span>
-                <span v-if="!isScoped" class="n">
-                  {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
-                </span>
+                全量 13 列
               </button>
             </div>
+
+            <el-button v-if="hasFilter()" text @click="clearAll()">清空筛选</el-button>
+
+            <span class="summary-meta">
+              共 {{ total }} 条 · 第 {{ page }} 页 · {{ sort }} {{ order.toUpperCase() }}
+            </span>
           </div>
 
+          <!-- 状态多选筛选栏 -->
+          <div class="status-strip">
+            <span class="strip-lbl">状态筛选：</span>
+            <button
+              type="button"
+              class="st-filter-pill"
+              :class="{ on: filters.status.length === 0 }"
+              @click="clearStatuses()"
+            >
+              全部
+            </button>
+            <button
+              v-for="s in orderedStatuses"
+              :key="s"
+              type="button"
+              class="st-filter-pill"
+              :class="{ on: filters.status.includes(s) }"
+              @click="pickStatus(s)"
+            >
+              <span>{{ s }}</span>
+              <span v-if="!isScoped" class="n">
+                {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 独立数据表格区域（列表 + 分页） -->
+        <section class="tbl-card">
+
           <div class="tbl-wrap">
-            <table :class="colMode === 'merged' ? 'merged-mode' : 'full-mode'">
-              <colgroup v-if="colMode === 'merged'">
-                <col style="width: 68px" />
-                <col style="width: 104px" />
-                <col style="width: 126px" />
-                <col />
-                <col style="width: 110px" />
-                <col style="width: 138px" />
-                <col style="width: 122px" />
-                <col style="width: 110px" />
-                <col style="width: 68px" />
-                <col style="width: 76px" />
-              </colgroup>
-              <colgroup v-else>
-                <col style="width: 66px" />
-                <col style="width: 100px" />
-                <col style="width: 122px" />
-                <col style="width: 86px" />
+            <table :class="colMode === 'standard' ? 'standard-mode' : 'full-mode'">
+              <colgroup v-if="colMode === 'standard'">
+                <col style="width: 60px" />
+                <col style="width: 92px" />
+                <col style="width: 112px" />
+                <col style="width: 80px" />
                 <col style="width: 16%" />
                 <col />
-                <col style="width: 108px" />
-                <col style="width: 136px" />
-                <col style="width: 170px" />
-                <col style="width: 116px" />
-                <col style="width: 108px" />
-                <col style="width: 66px" />
-                <col style="width: 74px" />
+                <col style="width: 100px" />
+                <col style="width: 128px" />
+                <col style="width: 112px" />
+                <col style="width: 98px" />
+                <col style="width: 60px" />
+                <col style="width: 68px" />
+              </colgroup>
+              <colgroup v-else>
+                <col style="width: 60px" />
+                <col style="width: 92px" />
+                <col style="width: 112px" />
+                <col style="width: 80px" />
+                <col style="width: 15%" />
+                <col />
+                <col style="width: 100px" />
+                <col style="width: 128px" />
+                <col style="width: 160px" />
+                <col style="width: 112px" />
+                <col style="width: 98px" />
+                <col style="width: 60px" />
+                <col style="width: 68px" />
               </colgroup>
 
               <thead>
@@ -1013,14 +1024,9 @@ onBeforeUnmount(() => {
                   <th>记录</th>
                   <th>公司</th>
                   <th>处理人</th>
-                  <template v-if="colMode === 'merged'">
-                    <th>功能与业务描述</th>
-                  </template>
-                  <template v-else>
-                    <th>模块</th>
-                    <th>功能</th>
-                    <th>功能描述</th>
-                  </template>
+                  <th>功能模块</th>
+                  <th>功能名称</th>
+                  <th>业务描述</th>
                   <th>附件</th>
                   <th>
                     <el-popover
@@ -1140,22 +1146,9 @@ onBeforeUnmount(() => {
                     <span v-else class="unassigned">未指派</span>
                   </td>
 
-                  <template v-if="colMode === 'merged'">
-                    <td>
-                      <div class="main-top">
-                        <span v-if="t.module" class="mod-tag">{{ t.module }}</span>
-                        <span class="title" :title="t.feature">{{ t.feature }}</span>
-                      </div>
-                      <div class="desc" :title="t.description">
-                        {{ t.description || "暂无业务描述" }}
-                      </div>
-                    </td>
-                  </template>
-                  <template v-else>
-                    <td><span class="mod-tag">{{ t.module || "—" }}</span></td>
-                    <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
-                    <td><div class="desc-single" :title="t.description">{{ t.description || "—" }}</div></td>
-                  </template>
+                  <td><span class="mod-tag">{{ t.module || "—" }}</span></td>
+                  <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
+                  <td><div class="desc-single" :title="t.description">{{ t.description || "—" }}</div></td>
 
                   <td @click.stop>
                     <div v-if="attCount(t)" class="atts">
@@ -1221,7 +1214,7 @@ onBeforeUnmount(() => {
 
                 <tr v-if="!rows.length">
                   <td
-                    :colspan="colMode === 'merged' ? 10 : 13"
+                    :colspan="colMode === 'standard' ? 12 : 13"
                     style="text-align: center; color: var(--dim); padding: 48px 16px"
                   >
                     {{ loading ? "加载中…" : "当前筛选条件下暂无匹配任务" }}

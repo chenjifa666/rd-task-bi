@@ -32,7 +32,6 @@
       --violet-soft: #f5f3ff;
       --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
       --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
-      --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -62,7 +61,8 @@
     .back-link {
       display: inline-flex; align-items: center; gap: 4px;
       height: 30px; padding: 0 10px;
-      border-radius: 7px;
+      border-radius: 0;
+      border: 1px solid var(--border);
       background: var(--surface-soft);
       color: var(--muted);
       text-decoration: none;
@@ -73,7 +73,7 @@
 
     .brand { display: flex; align-items: center; gap: 10px; }
     .mark {
-      width: 30px; height: 30px; border-radius: 8px;
+      width: 30px; height: 30px; border-radius: 0;
       background: var(--primary); color: #fff;
       display: grid; place-items: center;
       font-family: var(--mono); font-size: 11px; font-weight: 700;
@@ -81,18 +81,19 @@
     .brand-title { font-size: 15px; font-weight: 700; color: var(--ink); }
     .sync-tag {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 2px 9px; border-radius: 999px;
+      padding: 2px 9px; border-radius: 0;
+      border: 1px solid #a7f3d0;
       background: var(--success-soft); color: var(--success);
       font-size: 11.5px; font-weight: 600;
     }
-    .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .sync-dot { width: 6px; height: 6px; border-radius: 0; background: currentColor; }
 
     .spacer { flex: 1; }
 
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       height: 32px; padding: 0 12px;
-      border-radius: 8px;
+      border-radius: 0;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--ink-2);
@@ -104,78 +105,105 @@
     .btn:hover { background: var(--surface-soft); border-color: #cbd5e1; color: var(--ink); }
     .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
     .btn.primary:hover { background: var(--primary-hover); }
-    .btn.soft { background: var(--primary-soft); border-color: transparent; color: var(--primary); font-weight: 600; }
+    .btn.soft { background: var(--primary-soft); border-color: #bfdbfe; color: var(--primary); font-weight: 600; }
     .btn.soft:hover { background: #dbeafe; }
 
     .user-chip {
       display: inline-flex; align-items: center; gap: 7px;
       height: 32px; padding: 0 11px 0 6px;
-      border-radius: 999px; background: var(--surface-soft);
+      border-radius: 0; border: 1px solid var(--border); background: var(--surface-soft);
       font-size: 12.5px; color: var(--ink-2); cursor: pointer;
     }
     .user-av {
-      width: 22px; height: 22px; border-radius: 50%;
+      width: 22px; height: 22px; border-radius: 0;
       background: #dbeafe; color: var(--primary);
       font-size: 11px; font-weight: 700; display: grid; place-items: center;
     }
 
     /* ===== 主骨架：精简左侧菜单 ===== */
-    .shell { display: grid; grid-template-columns: 228px 1fr; flex: 1; min-height: 0; }
+    .shell { display: grid; grid-template-columns: 240px 1fr; flex: 1; min-height: 0; }
 
     .rail {
       background: var(--surface);
       border-right: 1px solid var(--border);
       overflow-y: auto;
-      padding: 14px 10px 24px;
-      display: flex; flex-direction: column; gap: 16px;
+      padding: 14px 14px 24px;
+      display: flex; flex-direction: column; gap: 10px;
     }
     .rail::-webkit-scrollbar { width: 5px; }
-    .rail::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
+    .rail::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 0; }
 
     .all-btn {
       display: flex; align-items: center; gap: 9px;
       height: 38px; padding: 0 12px;
-      border-radius: 9px;
+      border-radius: 0;
+      border-left: 3px solid transparent;
       font-size: 13.5px; font-weight: 600;
       color: var(--ink-2);
       cursor: pointer;
       transition: background 0.15s, color 0.15s;
     }
     .all-btn:hover { background: var(--hover); color: var(--ink); }
-    .all-btn.on { background: var(--primary-soft); color: var(--primary); }
+    .all-btn.on { background: var(--primary-soft); border-left-color: var(--primary); color: var(--primary); }
 
-    .mgroup { display: flex; flex-direction: column; gap: 3px; }
+    .mgroup {
+      display: flex; flex-direction: column; gap: 2px;
+      padding-top: 10px; border-top: 1px solid var(--border-soft);
+    }
     .mhead {
-      display: flex; align-items: center; gap: 6px;
-      padding: 6px 10px;
-      font-size: 12px; font-weight: 600; color: var(--dim);
-      cursor: pointer; user-select: none; border-radius: 6px;
+      display: flex; align-items: center; gap: 9px;
+      height: 34px; padding: 0 12px;
+      font-size: 13px; font-weight: 600; color: var(--ink-2);
+      cursor: pointer; user-select: none; border-radius: 0;
+      transition: background 0.14s, color 0.14s;
     }
     .mhead:hover { color: var(--ink); background: var(--surface-soft); }
-    .mhead .chev { margin-left: auto; transition: transform 0.15s; }
+    .mhead .chev { margin-left: auto; transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); color: var(--dim); }
     .mhead.open .chev { transform: rotate(90deg); }
 
+    .mbody-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mbody-collapse.open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .mbody-inner {
+      overflow: hidden;
+      min-height: 0;
+      transform: translateY(-4px);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mbody-collapse.open .mbody-inner {
+      transform: translateY(0);
+    }
+
     .rail-search {
-      margin: 2px 4px 6px; position: relative;
+      margin: 4px 0 6px 12px; position: relative;
     }
     .rail-search input {
-      width: 100%; height: 30px; padding: 0 10px 0 28px;
-      border: 1px solid var(--border); border-radius: 7px;
+      width: 100%; height: 32px; padding: 0 10px 0 30px;
+      border: 1px solid var(--border); border-radius: 0;
       background: var(--surface-soft); font-size: 12.5px; color: var(--ink); outline: none;
     }
     .rail-search input:focus { border-color: var(--primary); background: #fff; }
-    .rail-search svg { position: absolute; left: 9px; top: 8px; color: var(--dim); }
+    .rail-search svg { position: absolute; left: 9px; top: 9px; color: var(--dim); }
 
     .r-item {
       display: flex; align-items: center; gap: 9px;
-      height: 34px; padding: 0 10px;
-      border-radius: 8px;
+      height: 34px; padding: 0 12px 0 16px;
+      margin-top: 2px;
+      border-radius: 0;
+      border-left: 2px solid transparent;
       font-size: 13px; color: var(--ink-2);
       cursor: pointer; transition: background 0.12s, color 0.12s;
     }
     .r-item:hover { background: var(--surface-soft); color: var(--ink); }
-    .r-item.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .r-item.on { background: var(--primary-soft); border-left-color: var(--primary); color: var(--primary); font-weight: 600; }
+    .dot { width: 7px; height: 7px; border-radius: 0; flex: none; }
     .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .r-num {
       margin-left: auto;
@@ -185,66 +213,69 @@
     .r-item.on .r-num { color: var(--primary); }
 
     .person-av {
-      width: 22px; height: 22px; border-radius: 6px;
+      width: 22px; height: 22px; border-radius: 0;
       display: grid; place-items: center;
       font-size: 11px; font-weight: 700; flex: none;
     }
 
     /* ===== 主工作区 ===== */
     .main {
-      padding: 16px 22px 16px;
-      display: flex; flex-direction: column; gap: 14px;
+      padding: 8px 16px 12px;
+      display: flex; flex-direction: column; gap: 8px;
       min-height: 0; overflow: hidden;
     }
 
-    /* 聚焦个人 & 实时联动统计条 */
+    /* 聚焦个人 & 实时联动统计条（直接平铺于画布） */
     .focus-bar {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 16px; flex-wrap: wrap;
-      background: var(--surface);
-      border-radius: 12px;
-      padding: 12px 18px;
-      box-shadow: var(--shadow-card);
+      gap: 12px; flex-wrap: wrap;
+      background: transparent;
+      border: 0;
+      padding: 2px 0;
       flex: none;
     }
     .focus-who { display: flex; align-items: center; gap: 12px; }
-    .focus-title { font-size: 16px; font-weight: 700; color: var(--ink); }
-    .focus-sub { font-size: 12.5px; color: var(--dim); }
+    .focus-title { font-size: 15.5px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+    .focus-sub { font-size: 12px; color: var(--dim); line-height: 1.4; }
 
-    .stat-pills { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .stat-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .stat-pill {
-      display: flex; align-items: baseline; gap: 8px;
-      padding: 7px 14px;
-      border-radius: 9px;
-      background: var(--surface-soft);
+      display: flex; align-items: baseline; gap: 7px;
+      padding: 5px 12px;
+      border-radius: 0;
+      border: 1px solid var(--border);
+      background: var(--surface);
       cursor: pointer;
-      transition: background 0.14s, box-shadow 0.14s;
+      transition: background 0.14s, border-color 0.14s;
     }
-    .stat-pill:hover { background: var(--hover); }
-    .stat-pill.active { background: var(--primary-soft); box-shadow: inset 0 0 0 1.5px var(--primary); }
-    .stat-pill.warn { background: var(--danger-soft); }
-    .stat-pill.warn.active { box-shadow: inset 0 0 0 1.5px var(--danger); }
-    .sp-k { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+    .stat-pill:hover { background: var(--surface-soft); border-color: #cbd5e1; }
+    .stat-pill.active { background: var(--primary-soft); border-color: var(--primary); }
+    .stat-pill.warn { background: var(--danger-soft); border-color: #fecaca; }
+    .stat-pill.warn.active { border-color: var(--danger); }
+    .sp-k { font-size: 12px; color: var(--muted); font-weight: 500; }
     .sp-v {
-      font-family: var(--mono); font-size: 20px; font-weight: 700;
+      font-family: var(--mono); font-size: 18px; font-weight: 700;
       color: var(--ink); font-variant-numeric: tabular-nums;
     }
     .stat-pill.warn .sp-k, .stat-pill.warn .sp-v { color: var(--danger); }
 
-    /* ===== 一体化表格容器（工具栏 + 状态筛选栏 + 表格） ===== */
-    .tbl-card {
+    /* ===== 独立搜索与筛选区域 ===== */
+    .filter-panel {
       background: var(--surface);
-      border-radius: 12px;
-      box-shadow: var(--shadow-card);
-      display: flex; flex-direction: column;
-      flex: 1; min-height: 0; overflow: hidden;
-    }
-
-    .tbl-top {
-      padding: 12px 16px 10px;
-      border-bottom: 1px solid var(--border);
+      border: 1px solid var(--border);
+      border-radius: 0;
+      padding: 12px 16px;
       display: flex; flex-direction: column; gap: 10px;
       flex: none;
+    }
+
+    /* ===== 独立数据表格区域 ===== */
+    .tbl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0;
+      display: flex; flex-direction: column;
+      flex: 1; min-height: 0; overflow: hidden;
     }
 
     .tbl-controls {
@@ -255,7 +286,7 @@
     .search-wrap svg { position: absolute; left: 11px; top: 9px; color: var(--dim); }
     .search-input {
       width: 100%; height: 34px; padding: 0 12px 0 34px;
-      border: 1px solid var(--border); border-radius: 8px;
+      border: 1px solid var(--border); border-radius: 0;
       background: var(--surface-soft); font-family: var(--sans);
       font-size: 13px; color: var(--ink); outline: none;
     }
@@ -264,7 +295,7 @@
     .filter-chip-btn {
       display: inline-flex; align-items: center; gap: 6px;
       height: 34px; padding: 0 12px;
-      border-radius: 8px; border: 1px solid var(--border);
+      border-radius: 0; border: 1px solid var(--border);
       background: var(--surface); color: var(--ink-2);
       font-family: var(--sans); font-size: 12.5px; font-weight: 500;
       cursor: pointer;
@@ -281,37 +312,37 @@
 
     .seg {
       display: inline-flex; background: var(--surface-soft);
-      padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+      padding: 2px; border-radius: 0; border: 1px solid var(--border);
     }
     .seg button {
-      height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
+      height: 28px; padding: 0 10px; border: 0; border-radius: 0;
       background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
     }
     .seg button.on {
-      background: #fff; color: var(--ink); font-weight: 600;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      background: var(--primary); color: #ffffff; font-weight: 600;
     }
 
-    /* 表格顶部直觉状态多选栏 */
+    /* 筛选区内部状态多选栏 */
     .status-strip {
       display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding-top: 10px; border-top: 1px solid var(--border-soft);
     }
     .strip-lbl { font-size: 12px; font-weight: 600; color: var(--dim); margin-right: 4px; }
     .st-filter-pill {
       display: inline-flex; align-items: center; gap: 5px;
-      height: 28px; padding: 0 11px;
-      border-radius: 999px;
+      height: 28px; padding: 0 10px;
+      border-radius: 0;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--muted);
       font-size: 12.5px; font-weight: 500;
       cursor: pointer;
-      transition: all 0.12s ease;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    .st-filter-pill:hover { background: var(--surface-soft); color: var(--ink); }
+    .st-filter-pill:hover { background: var(--surface-soft); color: var(--ink); border-color: #cbd5e1; }
     .st-filter-pill.on {
       background: var(--primary-soft);
-      border-color: #93c5fd;
+      border-color: var(--primary);
       color: var(--primary);
       font-weight: 600;
     }
@@ -320,22 +351,25 @@
     }
 
     /* 表格滚动区 */
-    .tbl-wrap { flex: 1; min-height: 0; overflow: auto; }
+    .tbl-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--surface); }
     .tbl-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
-    .tbl-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+    .tbl-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 0; }
 
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--surface); }
+    table.standard-mode { min-width: 1120px; }
     table.full-mode { min-width: 1320px; }
 
     thead th {
       position: sticky; top: 0; z-index: 3;
       text-align: left;
-      font-size: 12.5px; font-weight: 600; color: var(--muted);
-      background: #f9fafc;
-      border-bottom: 1px solid var(--border);
-      padding: 11px 14px;
+      font-size: 12.5px; font-weight: 700; color: var(--ink);
+      background: var(--surface);
+      border-bottom: 2px solid #cbd5e1;
+      border-right: 1px solid #eef2f6;
+      padding: 9px 10px;
       white-space: nowrap;
     }
+    thead th:last-child { border-right: 0; }
     thead th.srt { cursor: pointer; user-select: none; }
     thead th.srt:hover { color: var(--primary); }
 
@@ -343,14 +377,14 @@
     .th-filter-wrap { position: relative; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
     .funnel-btn {
       display: inline-grid; place-items: center;
-      width: 20px; height: 20px; border-radius: 4px;
+      width: 20px; height: 20px; border-radius: 0;
       color: var(--dim);
     }
     .funnel-btn:hover, .funnel-btn.active { background: var(--primary-soft); color: var(--primary); }
     .col-popover {
       position: absolute; top: 28px; left: 0; z-index: 30;
       width: 186px; background: #fff;
-      border: 1px solid var(--border); border-radius: 10px;
+      border: 1px solid var(--border); border-radius: 0;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
       padding: 8px; display: none; flex-direction: column; gap: 4px;
       font-weight: 500;
@@ -358,81 +392,83 @@
     .col-popover.open { display: flex; }
     .pop-opt {
       display: flex; align-items: center; gap: 8px;
-      padding: 6px 8px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+      padding: 6px 8px; border-radius: 0; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
     }
     .pop-opt:hover { background: var(--surface-soft); }
 
-    tbody tr { cursor: pointer; transition: background 0.12s ease; }
-    tbody tr.past { background: var(--danger-tint); }
-    tbody tr:hover { background: #f6f9ff; }
-    tbody tr.selected { background: #eff6ff; }
+    tbody tr { cursor: pointer; background: var(--surface); transition: background 0.12s ease; }
+    tbody tr:hover { background: #edf4ff; }
+    tbody tr.selected { background: #dbeafe; }
     tbody tr.susp-row td { opacity: 0.65; }
 
     tbody td {
-      padding: 13px 14px;
-      border-bottom: 1px solid var(--border-soft);
-      font-size: 13.5px;
+      padding: 7px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      border-right: 1px solid #eef2f6;
+      font-size: 13px;
       color: var(--ink-2);
       vertical-align: middle;
     }
+    tbody td:last-child { border-right: 0; }
     tbody tr.past td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
 
     .cell-id { font-family: var(--mono); font-size: 12px; color: var(--dim); font-weight: 500; }
 
     .main-title {
-      font-size: 14px; font-weight: 600; color: var(--ink);
+      font-size: 13.5px; font-weight: 600; color: var(--ink);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .main-desc {
-      font-size: 13px; color: var(--muted); line-height: 1.5;
+      font-size: 13px; color: var(--muted); line-height: 1.45;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      margin-top: 2px;
     }
     .mod-tag {
       flex: none; font-size: 11.5px; font-weight: 500;
-      padding: 1px 7px; border-radius: 5px;
+      padding: 1px 7px; border-radius: 0;
+      border: 1px solid var(--border);
       background: #f1f5f9; color: var(--muted);
     }
 
-    /* 柔和易读的状态胶囊 */
+    /* 直角矩形状态标签 */
     .st-pill {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px;
+      padding: 3px 9px; border-radius: 0;
+      border: 1px solid transparent;
       font-size: 12px; font-weight: 600; white-space: nowrap;
     }
-    .st-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-    .st-review { background: #f1f5f9; color: #475569; }
-    .st-todo { background: #f0f9ff; color: #0369a1; }
-    .st-dev { background: #eff6ff; color: #1d4ed8; }
-    .st-test { background: #f5f3ff; color: #6d28d9; }
-    .st-uat { background: #ecfeff; color: #0e7490; }
-    .st-prod { background: #ecfdf5; color: #047857; }
-    .st-susp { background: #f3f4f6; color: #6b7280; }
+    .st-dot { width: 6px; height: 6px; border-radius: 0; background: currentColor; }
+    .st-review { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .st-todo { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
+    .st-dev { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .st-test { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .st-uat { background: #ecfeff; color: #0e7490; border-color: #a5f3fc; }
+    .st-prod { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .st-susp { background: #f3f4f6; color: #6b7280; border-color: #d1d5db; }
 
     .pri {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 32px; height: 22px; padding: 0 7px; border-radius: 6px;
+      min-width: 32px; height: 22px; padding: 0 7px; border-radius: 0;
       font-family: var(--mono); font-size: 12px; font-weight: 700;
     }
     .pri.P0 { background: var(--danger); color: #fff; }
-    .pri.P1 { background: var(--warning-soft); color: var(--warning); }
-    .pri.P2 { background: #f1f5f9; color: var(--ink-2); }
+    .pri.P1 { background: var(--warning-soft); color: var(--warning); border: 1px solid #fde68a; }
+    .pri.P2 { background: #f1f5f9; color: var(--ink-2); border: 1px solid var(--border); }
     .pri.P3 { background: transparent; color: var(--dim); font-weight: 500; }
 
     .bug-tag {
-      padding: 2px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600;
-      background: var(--danger-soft); color: var(--danger);
+      padding: 2px 7px; border-radius: 0; font-size: 11.5px; font-weight: 600;
+      background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca;
     }
 
     .late-badge {
-      margin-left: 5px; padding: 1px 5px; border-radius: 4px;
+      margin-left: 5px; padding: 1px 5px; border-radius: 0;
       background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700;
     }
 
     .pager {
       padding: 10px 16px;
       border-top: 1px solid var(--border);
-      background: var(--surface-soft);
+      background: var(--surface);
       display: flex; align-items: center; gap: 10px;
       font-size: 12.5px; color: var(--muted);
     }
@@ -452,7 +488,7 @@
     .d-body { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
     .d-grid { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: center; }
     .d-input, .d-select, .d-textarea {
-      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 0;
       font-family: var(--sans); font-size: 13.5px; color: var(--ink); outline: none;
     }
     .d-input:focus, .d-select:focus, .d-textarea:focus { border-color: var(--primary); }
@@ -494,24 +530,30 @@
         </div>
 
         <div class="mgroup">
-          <div class="mhead open" onclick="toggleGroup(this)">
+          <div class="mhead" onclick="toggleGroup(this)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>
             <span>公司</span>
-            <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            <svg class="chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
           </div>
-          <div id="companyList"></div>
+          <div class="mbody-collapse">
+            <div class="mbody-inner" id="companyList"></div>
+          </div>
         </div>
 
         <div class="mgroup">
           <div class="mhead open" onclick="toggleGroup(this)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>处理人</span>
-            <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            <svg class="chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
           </div>
-          <div>
-            <div class="rail-search">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input id="ownerSearch" type="text" placeholder="快速找人…" />
+          <div class="mbody-collapse open">
+            <div class="mbody-inner">
+              <div class="rail-search">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="ownerSearch" type="text" placeholder="快速找人…" />
+              </div>
+              <div id="ownerList"></div>
             </div>
-            <div id="ownerList"></div>
           </div>
         </div>
       </aside>
@@ -529,28 +571,29 @@
           <div class="stat-pills" id="statPills"></div>
         </section>
 
-        <!-- 一体化数据表格卡片（状态筛选融在表头/顶部） -->
-        <section class="tbl-card">
-          <div class="tbl-top">
-            <div class="tbl-controls">
-              <div class="search-wrap">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input class="search-input" id="searchInput" type="text" placeholder="搜索 功能 / 描述 / 编号 / 模块…" />
-              </div>
-
-              <button class="filter-chip-btn on" id="dateChipBtn">计划 UAT：12/18 · 12/25</button>
-              <button class="filter-chip-btn" id="overdueOnlyBtn">仅看逾期</button>
-
-              <div class="seg" style="margin-left:auto;">
-                <button class="on" data-colmode="merged">舒适双行</button>
-                <button data-colmode="full">全量 13 列</button>
-              </div>
-              <button class="btn" id="resetBtn" style="height:32px;">清空筛选</button>
+        <!-- 独立搜索与筛选区域 -->
+        <section class="filter-panel">
+          <div class="tbl-controls">
+            <div class="search-wrap">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="search-input" id="searchInput" type="text" placeholder="搜索 功能 / 描述 / 编号 / 模块…" />
             </div>
 
-            <!-- 状态移入表格顶部多选筛选条 -->
-            <div class="status-strip" id="statusStrip"></div>
+            <button class="filter-chip-btn on" id="dateChipBtn">计划 UAT：12/18 · 12/25</button>
+            <button class="filter-chip-btn" id="overdueOnlyBtn">仅看逾期</button>
+
+            <div class="seg" style="margin-left:auto;">
+              <button class="on" data-colmode="standard">标准 11 列</button>
+              <button data-colmode="full">全量 12 列</button>
+            </div>
+            <button class="btn" id="resetBtn" style="height:32px;">清空筛选</button>
           </div>
+
+          <div class="status-strip" id="statusStrip"></div>
+        </section>
+
+        <!-- 独立数据表格区域 -->
+        <section class="tbl-card">
 
           <div class="tbl-wrap">
             <table id="taskTable">
@@ -594,7 +637,7 @@
           <span style="color:var(--muted);font-size:13px;">功能描述</span>
           <textarea class="d-textarea" id="dDesc" rows="3"></textarea>
         </div>
-        <div id="dReadonly" style="background:var(--surface-soft);border-radius:10px;padding:14px;display:grid;grid-template-columns:86px 1fr;gap:8px;font-size:13px;"></div>
+        <div id="dReadonly" style="background:var(--surface-soft);border:1px solid var(--border);border-radius:0;padding:14px;display:grid;grid-template-columns:86px 1fr;gap:8px;font-size:13px;"></div>
       </div>
       <div class="d-foot">
         <button class="btn primary" onclick="alert('原型演示：对比 Diff 后写回 WPS')">保存修改</button>
@@ -664,7 +707,7 @@
       dateScoped: true,
       overdueOnly: false,
       statBucket: "all", // all | todo | dev | overdue
-      colMode: "merged",
+      colMode: "standard",
       ownerFilter: "",
       sortKey: "uat",
       sortAsc: true,
@@ -681,7 +724,7 @@
 
     function toggleGroup(head) {
       head.classList.toggle("open");
-      head.nextElementSibling.style.display = head.classList.contains("open") ? "" : "none";
+      head.nextElementSibling.classList.toggle("open", head.classList.contains("open"));
     }
 
     function baseScopedTasks() {
@@ -795,7 +838,7 @@
       const thead = document.getElementById("tblHead");
       const tbody = document.getElementById("tblBody");
 
-      tbl.className = state.colMode === "full" ? "full-mode" : "";
+      tbl.className = state.colMode === "full" ? "full-mode" : "standard-mode";
 
       const statusThHtml = `
         <th style="width:138px">
@@ -818,26 +861,28 @@
           </div>
         </th>`;
 
-      if (state.colMode === "merged") {
+      if (state.colMode === "standard") {
         thead.innerHTML = `<tr>
-          <th style="width:68px">编号</th>
-          <th style="width:104px">公司</th>
-          <th style="width:126px">处理人</th>
-          <th>功能与业务描述</th>
+          <th style="width:60px">编号</th>
+          <th style="width:94px">公司</th>
+          <th style="width:116px">处理人</th>
+          <th style="width:82px">功能模块</th>
+          <th style="width:16%">功能名称</th>
+          <th>业务描述</th>
           ${statusThHtml}
-          <th style="width:124px">测试结果</th>
-          <th class="srt" style="width:110px" onclick="toggleSort('uat')">计划 UAT ↕</th>
-          <th style="width:68px">类型</th>
-          <th class="srt" style="width:74px" onclick="toggleSort('pri')">优先级 ↕</th>
+          <th style="width:114px">测试结果</th>
+          <th class="srt" style="width:100px" onclick="toggleSort('uat')">计划 UAT ↕</th>
+          <th style="width:62px">类型</th>
+          <th class="srt" style="width:68px" onclick="toggleSort('pri')">优先级 ↕</th>
         </tr>`;
       } else {
         thead.innerHTML = `<tr>
-          <th style="width:66px">记录</th><th style="width:100px">公司</th><th style="width:120px">处理人</th>
-          <th style="width:86px">模块</th><th style="width:200px">功能</th><th style="width:260px">功能描述</th>
+          <th style="width:60px">记录</th><th style="width:94px">公司</th><th style="width:114px">处理人</th>
+          <th style="width:82px">功能模块</th><th style="width:16%">功能名称</th><th>业务描述</th>
           ${statusThHtml}
-          <th style="width:130px">测试备注</th><th style="width:116px">测试结果</th>
-          <th class="srt" style="width:108px" onclick="toggleSort('uat')">计划 UAT ↕</th>
-          <th style="width:68px">类型</th><th class="srt" style="width:72px" onclick="toggleSort('pri')">优先级 ↕</th>
+          <th style="width:130px">测试备注</th><th style="width:114px">测试结果</th>
+          <th class="srt" style="width:100px" onclick="toggleSort('uat')">计划 UAT ↕</th>
+          <th style="width:62px">类型</th><th class="srt" style="width:68px" onclick="toggleSort('pri')">优先级 ↕</th>
         </tr>`;
       }
 
@@ -846,17 +891,9 @@
         const ownerHtml = t.owner
           ? `<span style="display:inline-flex;align-items:center;gap:7px;"><span class="person-av" style="background:${os.bg};color:${os.fg}">${t.owner.slice(0,1)}</span><span class="ell">${t.owner}</span></span>`
           : `<span style="color:var(--dim)">未指派</span>`;
-        const mainCols = state.colMode === "merged"
-          ? `<td>
-              <div style="display:flex;align-items:center;gap:7px;">
-                <span class="mod-tag">${t.module}</span>
-                <span class="main-title" title="${t.feature}">${t.feature}</span>
-              </div>
-              <div class="main-desc" title="${t.desc}">${t.desc}</div>
-            </td>`
-          : `<td><span class="mod-tag">${t.module}</span></td>
-             <td><div class="main-title">${t.feature}</div></td>
-             <td><div class="main-desc">${t.desc}</div></td>`;
+        const mainCols = `<td><span class="mod-tag">${t.module}</span></td>
+             <td><div class="main-title" title="${t.feature}">${t.feature}</div></td>
+             <td><div class="main-desc" title="${t.desc}">${t.desc}</div></td>`;
         const remarkCol = state.colMode === "full" ? `<td><div class="main-desc">${t.remark || "—"}</div></td>` : "";
 
         return `
@@ -872,7 +909,7 @@
             <td>${t.type === 'BUG' ? `<span class="bug-tag">BUG</span>` : `<span style="color:var(--muted);font-size:12.5px;">迭代</span>`}</td>
             <td><span class="pri ${t.pri}">${t.pri}</span></td>
           </tr>`;
-      }).join("") : `<tr><td colspan="${state.colMode === 'merged' ? 9 : 12}" style="text-align:center;padding:48px;color:var(--dim);">当前筛选下暂无任务</td></tr>`;
+      }).join("") : `<tr><td colspan="${state.colMode === 'standard' ? 11 : 12}" style="text-align:center;padding:48px;color:var(--dim);">当前筛选下暂无任务</td></tr>`;
 
       document.getElementById("pagerMeta").textContent = `当前显示 ${list.length} 条 · 第 1 页`;
     }

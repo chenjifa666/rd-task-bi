@@ -154,7 +154,7 @@ function clearFromTrigger() {
     placement="bottom-start"
     :width="352"
     :show-arrow="false"
-    :popper-style="{ padding: 0, borderRadius: '8px' }"
+    :popper-style="{ padding: 0, borderRadius: '0px' }"
   >
     <template #reference>
       <div
@@ -230,7 +230,7 @@ function clearFromTrigger() {
   gap: 7px;
   padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--surface);
   color: var(--ink-2);
   font-size: 13px;
@@ -270,7 +270,7 @@ function clearFromTrigger() {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--primary);
   color: #ffffff;
   font-family: var(--mono);
@@ -317,7 +317,7 @@ function clearFromTrigger() {
 
 .uat-tree :deep(.el-tree-node__content) {
   height: 32px;
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 .uat-tree :deep(.el-checkbox) {
@@ -354,7 +354,7 @@ function clearFromTrigger() {
   padding: 10px;
   border-top: 1px solid var(--border-soft);
   background: var(--surface-soft);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0;
 }
 
 .uat-foot-count {
