@@ -224,33 +224,37 @@ function clearFromTrigger() {
 
 <style scoped>
 .uat-trigger {
-  height: 32px;
+  height: 34px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-fill-color-blank);
-  color: var(--el-text-color-regular);
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: 13px;
   cursor: pointer;
   user-select: none;
-  transition: border-color .15s, box-shadow .15s;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
 }
 
-.uat-trigger:hover,
-.uat-trigger.active {
-  border-color: var(--el-color-primary);
+.uat-trigger:hover {
+  border-color: #cbd5e1;
+  background: var(--surface-soft);
 }
 
 .uat-trigger.active {
-  box-shadow: 0 0 0 1px rgb(64 158 255 / 12%);
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 500;
 }
 
 .uat-trigger-icon {
   flex: none;
-  color: var(--el-text-color-secondary);
+  color: currentColor;
+  opacity: 0.78;
   font-size: 14px;
 }
 
@@ -263,28 +267,30 @@ function clearFromTrigger() {
 
 .uat-trigger-count {
   flex: none;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
   font-family: var(--mono);
-  font-size: 10px;
-  line-height: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .uat-trigger-clear,
 .uat-trigger-arrow {
   flex: none;
   margin-left: auto;
-  color: var(--el-text-color-placeholder);
+  color: var(--dim);
   font-size: 13px;
 }
 
 .uat-trigger-clear:hover {
-  color: var(--el-text-color-secondary);
+  color: var(--ink);
 }
 
 .uat-panel {
@@ -294,42 +300,42 @@ function clearFromTrigger() {
 }
 
 .uat-search {
-  padding: 8px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 10px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .uat-tree-wrap {
   min-height: 180px;
-  padding: 4px 6px;
+  padding: 6px;
   overflow: auto;
 }
 
 .uat-tree {
-  --el-tree-node-hover-bg-color: var(--surface-2);
+  --el-tree-node-hover-bg-color: var(--surface-soft);
   background: transparent;
 }
 
 .uat-tree :deep(.el-tree-node__content) {
-  height: 30px;
-  border-radius: 4px;
+  height: 32px;
+  border-radius: 6px;
 }
 
 .uat-tree :deep(.el-checkbox) {
-  margin-right: 2px;
+  margin-right: 4px;
 }
 
 .uat-node-label {
   display: flex;
   align-items: baseline;
-  gap: 4px;
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
 .uat-node-count {
   color: var(--dim);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -338,30 +344,24 @@ function clearFromTrigger() {
   place-items: center;
   height: 180px;
   color: var(--dim);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .uat-footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
-  border-top: 1px solid var(--line-soft);
+  padding: 10px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-soft);
+  border-radius: 0 0 8px 8px;
 }
 
 .uat-foot-count {
   flex: 1;
   color: var(--dim);
   font-family: var(--mono);
-  font-size: 10.5px;
-}
-
-.uat-footer :deep(.el-button--primary) {
-  --el-button-bg-color: var(--ink);
-  --el-button-border-color: var(--ink);
-  --el-button-hover-bg-color: var(--ink-2);
-  --el-button-hover-border-color: var(--ink-2);
-  --el-button-active-bg-color: var(--ink);
-  --el-button-active-border-color: var(--ink);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>产研任务 BI · 视觉优化原型对比（聚焦与舒适版）</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --border: #e5e9f0;
+      --ink: #0f172a;
+      --ink-2: #475569;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      padding: 40px 24px 64px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+
+    header {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px;
+      padding-bottom: 24px; border-bottom: 1px solid var(--border); margin-bottom: 28px;
+    }
+    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      background: var(--blue); color: #fff;
+      display: grid; place-items: center;
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+    }
+    h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { font-size: 14px; color: var(--ink-2); max-width: 760px; }
+
+    .pillars {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 900px) { .pillars { grid-template-columns: repeat(2, 1fr); } }
+    .pillar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .pillar strong { display: block; font-size: 13.5px; color: var(--ink); margin-bottom: 3px; }
+    .pillar span { font-size: 12.5px; color: var(--muted); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+      border-color: #cbd5e1;
+    }
+    .card.featured { border-color: #93c5fd; }
+
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    }
+    .badge.rec { background: var(--blue-soft); color: var(--blue); }
+    .badge.eng { background: #f4f4f5; color: #18181b; }
+    .badge.dark { background: #1e293b; color: #e2e8f0; }
+
+    .swatch-row { display: flex; gap: 6px; }
+    .swatch { width: 15px; height: 15px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.12); }
+
+    .card h2 { font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+    .ref { font-size: 12.5px; color: var(--muted); margin-top: -8px; }
+
+    .points {
+      list-style: none; display: flex; flex-direction: column; gap: 9px;
+      font-size: 13px; color: var(--ink-2); flex: 1;
+    }
+    .points li { position: relative; padding-left: 15px; }
+    .points li::before {
+      content: ""; position: absolute; left: 0; top: 9px;
+      width: 6px; height: 6px; border-radius: 50%; background: #94a3b8;
+    }
+    .card.featured .points li::before { background: var(--blue); }
+
+    .cta {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; height: 40px; border-radius: 9px; text-decoration: none;
+      font-size: 13.5px; font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .cta.primary { background: var(--blue); color: #fff; }
+    .cta.primary:hover { background: #1d4ed8; }
+    .cta.secondary { background: #f8fafc; color: var(--ink); border: 1px solid #cbd5e1; }
+    .cta.secondary:hover { background: #f1f5f9; }
+    .cta.dark-btn { background: #0f172a; color: #f8fafc; }
+    .cta.dark-btn:hover { background: #1e293b; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="brand-row">
+          <div class="logo">IMP</div>
+          <h1>产研任务 BI · 三套原型方案（聚焦个人 & 舒适护眼版）</h1>
+        </div>
+        <p class="subtitle">
+          根据你的使用场景重新调整：大幅简化左侧导航，聚焦「个人任务视图」，把状态移到表格直觉筛选，并增大字号与留白，让开发和产品每天查看任务轻松不刺眼。
+        </p>
+      </div>
+    </header>
+
+    <section class="pillars">
+      <div class="pillar">
+        <strong>1. 左侧菜单极简化</strong>
+        <span>只保留「全部任务」「公司」「处理人」三块，一眼定位自己，不堆叠冗余菜单。</span>
+      </div>
+      <div class="pillar">
+        <strong>2. 聚焦我的任务</strong>
+        <span>点击处理人后，顶部统计数字实时联动为该成员自己的待办/在研/逾期数，并支持一键设我为默认视角。</span>
+      </div>
+      <div class="pillar">
+        <strong>3. 状态移入表格筛选项</strong>
+        <span>表格顶部直接提供可多选的状态胶囊条 + 表头列筛选浮层，操作最顺手。</span>
+      </div>
+      <div class="pillar">
+        <strong>4. 降噪护眼、看久不累</strong>
+        <span>减少重边框堆叠，主标题 14px 清晰易读，行高更舒展，滑出抽屉可快速改状态与优先级。</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card featured">
+        <div class="card-top">
+          <span class="badge rec">方案一 · 温和亮色企业风（首推）</span>
+          <div class="swatch-row">
+            <span class="swatch" style="background:#f5f7fa"></span>
+            <span class="swatch" style="background:#ffffff"></span>
+            <span class="swatch" style="background:#2563eb"></span>
+            <span class="swatch" style="background:#059669"></span>
+          </div>
+        </div>
+        <div>
+          <h2>飞书多维表格 / 温和清透风</h2>
+          <p class="ref">舒展留白 · 柔白卡片 · 表格上方状态胶囊直选</p>
+        </div>
+        <ul class="points">
+          <li><strong>无框压迫感：</strong>去除了繁杂边框线，靠微灰底 + 柔白卡片拉开层次，视觉最温和。</li>
+          <li><strong>状态直达：</strong>表格顶部直接展示状态多选胶囊（待开发 / 开发中 / UAT / 正式）+ 表头漏斗筛选。</li>
+          <li><strong>个人聚焦条：</strong>选定处理人后，自动显示个人汇总摘要（总任务、待开发、逾期等）与一键恢复。</li>
+        </ul>
+        <a class="cta primary" href="./plan-1-feishu-arco-bi.html">打开方案一原型 →</a>
+      </article>
+
+      <article class="card">
+        <div class="card-top">
+          <span class="badge eng">方案二 · 极简纸感工程风</span>
+          <div class="swatch-row">
+            <span class="swatch" style="background:#f9fafb"></span>
+            <span class="swatch" style="background:#ffffff"></span>
+            <span class="swatch" style="background:#18181b"></span>
+            <span class="swatch" style="background:#4f46e5"></span>
+          </div>
+        </div>
+        <div>
+          <h2>Linear / Craft 舒展阅读风</h2>
+          <p class="ref">极低视觉噪音 · 几何状态图标 · 按状态分组</p>
+        </div>
+        <ul class="points">
+          <li><strong>不堆花哨色块：</strong>大面积留白 + 柔和字体对比，只用 SVG 几何进度环区分状态，看一整天不眼花。</li>
+          <li><strong>自然分组：</strong>支持「按状态分组」或「平铺列表」，开发看自己名下「待开发 / 开发中」特别顺滑。</li>
+          <li><strong>行内友好交互：</strong>表格表头状态漏斗多选 + 悬停直显编辑提示，键盘 Esc / <code>/</code> 快捷操作。</li>
+        </ul>
+        <a class="cta secondary" href="./plan-2-linear-engineering.html">打开方案二原型 →</a>
+      </article>
+
+      <article class="card">
+        <div class="card-top">
+          <span class="badge dark">方案三 · 柔雾深色 + 日夜切换</span>
+          <div class="swatch-row">
+            <span class="swatch" style="background:#0f172a"></span>
+            <span class="swatch" style="background:#162032"></span>
+            <span class="swatch" style="background:#3b82f6"></span>
+            <span class="swatch" style="background:#34d399"></span>
+          </div>
+        </div>
+        <div>
+          <h2>低眩光护眼深色 + 一键日间切换</h2>
+          <p class="ref">低饱和柔和文字 · 精简单层工具栏 · 自由切换</p>
+        </div>
+        <ul class="points">
+          <li><strong>降饱和不刺眼：</strong>避免纯黑纯白高反差，改用深蓝灰石板底与柔白字体，加班或暗光下最舒服。</li>
+          <li><strong>精简纵向空间：</strong>移除多余分布条堆叠，把筛选和状态多选融在表格上方同一视区。</li>
+          <li><strong>一键切换日/夜：</strong>右上角随时切换浅色与深色主题，开发、产品各取所爱。</li>
+        </ul>
+        <a class="cta dark-btn" href="./plan-3-dual-theme-dark-light.html">打开方案三原型 →</a>
+      </article>
+    </section>
+  </div>
+</body>
+</html>

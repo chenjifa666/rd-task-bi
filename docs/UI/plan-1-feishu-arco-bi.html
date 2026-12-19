@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案一：温和清透企业风（聚焦个人 & 表格状态筛选）· 产研任务 BI</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --hover: #f1f5f9;
+      --border: #e6ebf2;
+      --border-soft: #f1f5f9;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #526075;
+      --dim: #748297;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-tint: #fff9f9;
+      --warning: #b45309;
+      --warning-soft: #fffbeb;
+      --success: #047857;
+      --success-soft: #ecfdf5;
+      --cyan: #0e7490;
+      --cyan-soft: #ecfeff;
+      --violet: #6d28d9;
+      --violet-soft: #f5f3ff;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+      --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* ===== 顶栏 ===== */
+    .topbar {
+      height: 54px;
+      flex: none;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 20px;
+    }
+    .back-link {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 30px; padding: 0 10px;
+      border-radius: 7px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.5px; font-weight: 500;
+      transition: background 0.15s, color 0.15s;
+    }
+    .back-link:hover { background: var(--hover); color: var(--ink); }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .mark {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center;
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+    .sync-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px; border-radius: 999px;
+      background: var(--success-soft); color: var(--success);
+      font-size: 11.5px; font-weight: 600;
+    }
+    .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    .spacer { flex: 1; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 32px; padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-family: var(--sans); font-size: 13px; font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-soft); border-color: #cbd5e1; color: var(--ink); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    .btn.primary:hover { background: var(--primary-hover); }
+    .btn.soft { background: var(--primary-soft); border-color: transparent; color: var(--primary); font-weight: 600; }
+    .btn.soft:hover { background: #dbeafe; }
+
+    .user-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      height: 32px; padding: 0 11px 0 6px;
+      border-radius: 999px; background: var(--surface-soft);
+      font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+    }
+    .user-av {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #dbeafe; color: var(--primary);
+      font-size: 11px; font-weight: 700; display: grid; place-items: center;
+    }
+
+    /* ===== 主骨架：精简左侧菜单 ===== */
+    .shell { display: grid; grid-template-columns: 228px 1fr; flex: 1; min-height: 0; }
+
+    .rail {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 14px 10px 24px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .rail::-webkit-scrollbar { width: 5px; }
+    .rail::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
+
+    .all-btn {
+      display: flex; align-items: center; gap: 9px;
+      height: 38px; padding: 0 12px;
+      border-radius: 9px;
+      font-size: 13.5px; font-weight: 600;
+      color: var(--ink-2);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .all-btn:hover { background: var(--hover); color: var(--ink); }
+    .all-btn.on { background: var(--primary-soft); color: var(--primary); }
+
+    .mgroup { display: flex; flex-direction: column; gap: 3px; }
+    .mhead {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 10px;
+      font-size: 12px; font-weight: 600; color: var(--dim);
+      cursor: pointer; user-select: none; border-radius: 6px;
+    }
+    .mhead:hover { color: var(--ink); background: var(--surface-soft); }
+    .mhead .chev { margin-left: auto; transition: transform 0.15s; }
+    .mhead.open .chev { transform: rotate(90deg); }
+
+    .rail-search {
+      margin: 2px 4px 6px; position: relative;
+    }
+    .rail-search input {
+      width: 100%; height: 30px; padding: 0 10px 0 28px;
+      border: 1px solid var(--border); border-radius: 7px;
+      background: var(--surface-soft); font-size: 12.5px; color: var(--ink); outline: none;
+    }
+    .rail-search input:focus { border-color: var(--primary); background: #fff; }
+    .rail-search svg { position: absolute; left: 9px; top: 8px; color: var(--dim); }
+
+    .r-item {
+      display: flex; align-items: center; gap: 9px;
+      height: 34px; padding: 0 10px;
+      border-radius: 8px;
+      font-size: 13px; color: var(--ink-2);
+      cursor: pointer; transition: background 0.12s, color 0.12s;
+    }
+    .r-item:hover { background: var(--surface-soft); color: var(--ink); }
+    .r-item.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .r-num {
+      margin-left: auto;
+      font-family: var(--mono); font-size: 12px; color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+    .r-item.on .r-num { color: var(--primary); }
+
+    .person-av {
+      width: 22px; height: 22px; border-radius: 6px;
+      display: grid; place-items: center;
+      font-size: 11px; font-weight: 700; flex: none;
+    }
+
+    /* ===== 主工作区 ===== */
+    .main {
+      padding: 16px 22px 16px;
+      display: flex; flex-direction: column; gap: 14px;
+      min-height: 0; overflow: hidden;
+    }
+
+    /* 聚焦个人 & 实时联动统计条 */
+    .focus-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap;
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 12px 18px;
+      box-shadow: var(--shadow-card);
+      flex: none;
+    }
+    .focus-who { display: flex; align-items: center; gap: 12px; }
+    .focus-title { font-size: 16px; font-weight: 700; color: var(--ink); }
+    .focus-sub { font-size: 12.5px; color: var(--dim); }
+
+    .stat-pills { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .stat-pill {
+      display: flex; align-items: baseline; gap: 8px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      background: var(--surface-soft);
+      cursor: pointer;
+      transition: background 0.14s, box-shadow 0.14s;
+    }
+    .stat-pill:hover { background: var(--hover); }
+    .stat-pill.active { background: var(--primary-soft); box-shadow: inset 0 0 0 1.5px var(--primary); }
+    .stat-pill.warn { background: var(--danger-soft); }
+    .stat-pill.warn.active { box-shadow: inset 0 0 0 1.5px var(--danger); }
+    .sp-k { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+    .sp-v {
+      font-family: var(--mono); font-size: 20px; font-weight: 700;
+      color: var(--ink); font-variant-numeric: tabular-nums;
+    }
+    .stat-pill.warn .sp-k, .stat-pill.warn .sp-v { color: var(--danger); }
+
+    /* ===== 一体化表格容器（工具栏 + 状态筛选栏 + 表格） ===== */
+    .tbl-card {
+      background: var(--surface);
+      border-radius: 12px;
+      box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column;
+      flex: 1; min-height: 0; overflow: hidden;
+    }
+
+    .tbl-top {
+      padding: 12px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 10px;
+      flex: none;
+    }
+
+    .tbl-controls {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+
+    .search-wrap { position: relative; flex: 1; min-width: 240px; max-width: 360px; }
+    .search-wrap svg { position: absolute; left: 11px; top: 9px; color: var(--dim); }
+    .search-input {
+      width: 100%; height: 34px; padding: 0 12px 0 34px;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--surface-soft); font-family: var(--sans);
+      font-size: 13px; color: var(--ink); outline: none;
+    }
+    .search-input:focus { background: #fff; border-color: var(--primary); }
+
+    .filter-chip-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 34px; padding: 0 12px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink-2);
+      font-family: var(--sans); font-size: 12.5px; font-weight: 500;
+      cursor: pointer;
+    }
+    .filter-chip-btn:hover { background: var(--surface-soft); }
+    .filter-chip-btn.on {
+      background: var(--primary-soft); border-color: #bfdbfe;
+      color: var(--primary); font-weight: 600;
+    }
+    .filter-chip-btn.warn-on {
+      background: var(--danger-soft); border-color: #fecaca;
+      color: var(--danger); font-weight: 600;
+    }
+
+    .seg {
+      display: inline-flex; background: var(--surface-soft);
+      padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .seg button {
+      height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .seg button.on {
+      background: #fff; color: var(--ink); font-weight: 600;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* 表格顶部直觉状态多选栏 */
+    .status-strip {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .strip-lbl { font-size: 12px; font-weight: 600; color: var(--dim); margin-right: 4px; }
+    .st-filter-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 28px; padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12.5px; font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .st-filter-pill:hover { background: var(--surface-soft); color: var(--ink); }
+    .st-filter-pill.on {
+      background: var(--primary-soft);
+      border-color: #93c5fd;
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .st-filter-pill .n {
+      font-family: var(--mono); font-size: 11px; opacity: 0.78;
+    }
+
+    /* 表格滚动区 */
+    .tbl-wrap { flex: 1; min-height: 0; overflow: auto; }
+    .tbl-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+    .tbl-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.full-mode { min-width: 1320px; }
+
+    thead th {
+      position: sticky; top: 0; z-index: 3;
+      text-align: left;
+      font-size: 12.5px; font-weight: 600; color: var(--muted);
+      background: #f9fafc;
+      border-bottom: 1px solid var(--border);
+      padding: 11px 14px;
+      white-space: nowrap;
+    }
+    thead th.srt { cursor: pointer; user-select: none; }
+    thead th.srt:hover { color: var(--primary); }
+
+    /* 表头状态列漏斗浮层 */
+    .th-filter-wrap { position: relative; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    .funnel-btn {
+      display: inline-grid; place-items: center;
+      width: 20px; height: 20px; border-radius: 4px;
+      color: var(--dim);
+    }
+    .funnel-btn:hover, .funnel-btn.active { background: var(--primary-soft); color: var(--primary); }
+    .col-popover {
+      position: absolute; top: 28px; left: 0; z-index: 30;
+      width: 186px; background: #fff;
+      border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      padding: 8px; display: none; flex-direction: column; gap: 4px;
+      font-weight: 500;
+    }
+    .col-popover.open { display: flex; }
+    .pop-opt {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+    }
+    .pop-opt:hover { background: var(--surface-soft); }
+
+    tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    tbody tr.past { background: var(--danger-tint); }
+    tbody tr:hover { background: #f6f9ff; }
+    tbody tr.selected { background: #eff6ff; }
+    tbody tr.susp-row td { opacity: 0.65; }
+
+    tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      font-size: 13.5px;
+      color: var(--ink-2);
+      vertical-align: middle;
+    }
+    tbody tr.past td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+
+    .cell-id { font-family: var(--mono); font-size: 12px; color: var(--dim); font-weight: 500; }
+
+    .main-title {
+      font-size: 14px; font-weight: 600; color: var(--ink);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .main-desc {
+      font-size: 13px; color: var(--muted); line-height: 1.5;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      margin-top: 2px;
+    }
+    .mod-tag {
+      flex: none; font-size: 11.5px; font-weight: 500;
+      padding: 1px 7px; border-radius: 5px;
+      background: #f1f5f9; color: var(--muted);
+    }
+
+    /* 柔和易读的状态胶囊 */
+    .st-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .st-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .st-review { background: #f1f5f9; color: #475569; }
+    .st-todo { background: #f0f9ff; color: #0369a1; }
+    .st-dev { background: #eff6ff; color: #1d4ed8; }
+    .st-test { background: #f5f3ff; color: #6d28d9; }
+    .st-uat { background: #ecfeff; color: #0e7490; }
+    .st-prod { background: #ecfdf5; color: #047857; }
+    .st-susp { background: #f3f4f6; color: #6b7280; }
+
+    .pri {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 32px; height: 22px; padding: 0 7px; border-radius: 6px;
+      font-family: var(--mono); font-size: 12px; font-weight: 700;
+    }
+    .pri.P0 { background: var(--danger); color: #fff; }
+    .pri.P1 { background: var(--warning-soft); color: var(--warning); }
+    .pri.P2 { background: #f1f5f9; color: var(--ink-2); }
+    .pri.P3 { background: transparent; color: var(--dim); font-weight: 500; }
+
+    .bug-tag {
+      padding: 2px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600;
+      background: var(--danger-soft); color: var(--danger);
+    }
+
+    .late-badge {
+      margin-left: 5px; padding: 1px 5px; border-radius: 4px;
+      background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700;
+    }
+
+    .pager {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-soft);
+      display: flex; align-items: center; gap: 10px;
+      font-size: 12.5px; color: var(--muted);
+    }
+
+    /* Drawer */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.25);
+      backdrop-filter: blur(2px); z-index: 50; display: none; justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 490px; max-width: 92vw; height: 100%;
+      background: #fff; box-shadow: -12px 0 40px rgba(15, 23, 42, 0.14);
+      display: flex; flex-direction: column;
+    }
+    .d-head { padding: 20px 22px 16px; border-bottom: 1px solid var(--border); position: relative; }
+    .d-body { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+    .d-grid { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: center; }
+    .d-input, .d-select, .d-textarea {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
+      font-family: var(--sans); font-size: 13.5px; color: var(--ink); outline: none;
+    }
+    .d-input:focus, .d-select:focus, .d-textarea:focus { border-color: var(--primary); }
+    .d-foot {
+      padding: 14px 22px; border-top: 1px solid var(--border); background: var(--surface-soft);
+      display: flex; gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="back-link" href="./index.html">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        方案对比
+      </a>
+      <div class="brand">
+        <div class="mark">IMP</div>
+        <span class="brand-title">产研任务 BI</span>
+        <span class="sync-tag"><span class="sync-dot"></span>同步于 12-19 15:00</span>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn soft" id="focusMeBtn" title="一键切换到我的任务视角">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        聚焦我的任务（刘蕾）
+      </button>
+      <button class="btn" onclick="alert('原型演示：同步 WPS')">同步 WPS</button>
+      <button class="btn primary" onclick="alert('原型演示：新建任务')">+ 新建任务</button>
+      <div class="user-chip"><span class="user-av">蕾</span><span>刘蕾</span></div>
+    </header>
+
+    <div class="shell">
+      <!-- 左侧极简菜单：只留 全部任务 / 公司 / 处理人 -->
+      <aside class="rail">
+        <div class="all-btn on" id="allViewBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>全部任务</span>
+          <span class="r-num">1094</span>
+        </div>
+
+        <div class="mgroup">
+          <div class="mhead open" onclick="toggleGroup(this)">
+            <span>公司</span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </div>
+          <div id="companyList"></div>
+        </div>
+
+        <div class="mgroup">
+          <div class="mhead open" onclick="toggleGroup(this)">
+            <span>处理人</span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </div>
+          <div>
+            <div class="rail-search">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="ownerSearch" type="text" placeholder="快速找人…" />
+            </div>
+            <div id="ownerList"></div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <!-- 动态聚焦条：展示当前聚焦人/公司的实时汇总 -->
+        <section class="focus-bar">
+          <div class="focus-who">
+            <div>
+              <div class="focus-title" id="focusTitle">全部产研任务</div>
+              <div class="focus-sub" id="focusSub">在左侧选择「处理人」可专注查看个人任务，下方状态支持多选</div>
+            </div>
+          </div>
+
+          <div class="stat-pills" id="statPills"></div>
+        </section>
+
+        <!-- 一体化数据表格卡片（状态筛选融在表头/顶部） -->
+        <section class="tbl-card">
+          <div class="tbl-top">
+            <div class="tbl-controls">
+              <div class="search-wrap">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input class="search-input" id="searchInput" type="text" placeholder="搜索 功能 / 描述 / 编号 / 模块…" />
+              </div>
+
+              <button class="filter-chip-btn on" id="dateChipBtn">计划 UAT：12/18 · 12/25</button>
+              <button class="filter-chip-btn" id="overdueOnlyBtn">仅看逾期</button>
+
+              <div class="seg" style="margin-left:auto;">
+                <button class="on" data-colmode="merged">舒适双行</button>
+                <button data-colmode="full">全量 13 列</button>
+              </div>
+              <button class="btn" id="resetBtn" style="height:32px;">清空筛选</button>
+            </div>
+
+            <!-- 状态移入表格顶部多选筛选条 -->
+            <div class="status-strip" id="statusStrip"></div>
+          </div>
+
+          <div class="tbl-wrap">
+            <table id="taskTable">
+              <thead id="tblHead"></thead>
+              <tbody id="tblBody"></tbody>
+            </table>
+          </div>
+
+          <div class="pager">
+            <button class="btn" style="height:28px;padding:0 10px;">上一页</button>
+            <span style="font-family:var(--mono);" id="pagerMeta"></span>
+            <button class="btn" style="height:28px;padding:0 10px;">下一页</button>
+            <span style="margin-left:auto;color:var(--dim);">点击任务行可直接滑出编辑 · 表头「状态」支持漏斗多选</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 编辑抽屉 -->
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()">
+    <aside class="drawer" onclick="event.stopPropagation()">
+      <div class="d-head">
+        <div id="drawerMeta" style="font-family:var(--mono);font-size:12px;color:var(--dim);margin-bottom:4px;"></div>
+        <h3 id="drawerTitle" style="font-size:16px;font-weight:700;"></h3>
+        <button class="btn" style="position:absolute;top:16px;right:16px;height:28px;padding:0 8px;" onclick="closeDrawer()">关闭</button>
+      </div>
+      <div class="d-body">
+        <div class="d-grid">
+          <span style="color:var(--muted);font-size:13px;">状态</span>
+          <select class="d-select" id="dStatus">
+            <option>待评审</option><option>待开发</option><option>开发中</option>
+            <option>待测试</option><option>已发布 (UAT)</option><option>已发布 (正式)</option><option>已挂起</option>
+          </select>
+          <span style="color:var(--muted);font-size:13px;">优先级</span>
+          <select class="d-select" id="dPriority"><option>P0</option><option>P1</option><option>P2</option><option>P3</option></select>
+          <span style="color:var(--muted);font-size:13px;">计划 UAT</span>
+          <input class="d-input" id="dUat" style="font-family:var(--mono);" />
+          <span style="color:var(--muted);font-size:13px;">功能名称</span>
+          <input class="d-input" id="dFeature" />
+          <span style="color:var(--muted);font-size:13px;">功能描述</span>
+          <textarea class="d-textarea" id="dDesc" rows="3"></textarea>
+        </div>
+        <div id="dReadonly" style="background:var(--surface-soft);border-radius:10px;padding:14px;display:grid;grid-template-columns:86px 1fr;gap:8px;font-size:13px;"></div>
+      </div>
+      <div class="d-foot">
+        <button class="btn primary" onclick="alert('原型演示：对比 Diff 后写回 WPS')">保存修改</button>
+        <button class="btn" style="color:var(--danger);">挂起</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const COMPANIES = [
+      { name: "香港明华", count: 876, color: "#2563eb" },
+      { name: "东升", count: 157, color: "#059669" },
+      { name: "外运集运", count: 13, color: "#7c3aed" },
+      { name: "深圳滚装", count: 10, color: "#d97706" },
+      { name: "上海明华", count: 9, color: "#0891b2" },
+      { name: "武汉滚装", count: 7, color: "#db2777" },
+      { name: "香港海宏", count: 5, color: "#4f46e5" },
+      { name: "所有公司", count: 3, color: "#64748b" },
+    ];
+
+    const OWNERS = [
+      { name: "侯琳", count: 1036, bg: "#dbeafe", fg: "#1d4ed8" },
+      { name: "刘蕾", count: 542, bg: "#fce7f3", fg: "#be185d" },
+      { name: "陈纪法", count: 256, bg: "#dcfce7", fg: "#15803d" },
+      { name: "看见什么吃什么", count: 218, bg: "#fef3c7", fg: "#b45309" },
+      { name: "徐徐", count: 164, bg: "#e0e7ff", fg: "#4338ca" },
+      { name: "杨方", count: 152, bg: "#cffafe", fg: "#0e7490" },
+      { name: "郑海强", count: 117, bg: "#f3e8ff", fg: "#7e22ce" },
+      { name: "刘俊", count: 93, bg: "#ffedd5", fg: "#c2410c" },
+      { name: "刘辉", count: 76, bg: "#f1f5f9", fg: "#334155" },
+      { name: "文鹏远", count: 76, bg: "#dcfce7", fg: "#047857" },
+      { name: "兰志辉", count: 73, bg: "#fee2e2", fg: "#b91c1c" },
+      { name: "曾庆恒", count: 33, bg: "#e0f2fe", fg: "#0369a1" },
+      { name: "未指派", count: 1, bg: "#f1f5f9", fg: "#64748b" },
+      { name: "Aooooo", count: 1, bg: "#f3e8ff", fg: "#6d28d9" },
+    ];
+
+    const ALL_STATUSES = ["待评审", "待开发", "开发中", "待测试", "已发布 (UAT)", "已发布 (正式)", "已挂起"];
+
+    const TASKS = [
+      { id: "Kk", company: "香港明华", owner: "刘蕾", module: "船账", feature: "娱乐费消耗", desc: "娱乐费消耗中维护设备清单时，物品名称列改为下拉选择并支持模糊搜索", att: 0, status: "待评审", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P3", backend: "陈纪法", frontend: "郑海强", test: "杨方" },
+      { id: "Sa", company: "香港明华", owner: "徐徐", module: "IMP-APP", feature: "G05 船员派前培训", desc: "按上船人员生成移动端待办，船员在移动端核对培训内容并签字确认", att: 0, status: "已发布 (UAT)", remark: "", result: "", uat: "12/18", overdue: 0, type: "迭代", pri: "P0", backend: "文鹏远", frontend: "刘俊", test: "徐徐" },
+      { id: "UH", company: "香港明华", owner: "看见什么吃什么", module: "薪酬", feature: "星级奖标准维护", desc: "在船员工资标准设置中新增星级奖标准维护，支持按船型与职级批量导入", att: 1, status: "已发布 (正式)", remark: "", result: "", uat: "12/18", overdue: 0, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "UI", company: "香港明华", owner: "看见什么吃什么", module: "薪酬", feature: "工资项目设置", desc: "在工资项目设置中增设“星级奖”项目，并同步关联费用科目与计税规则", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "UJ", company: "香港明华", owner: "看见什么吃什么", module: "薪酬", feature: "生成动态工资", desc: "按星级奖设置的待遇职务，分别生成动态工资与月度船员补贴明细", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "UK", company: "香港明华", owner: "看见什么吃什么", module: "薪酬", feature: "动态工资生成", desc: "动态工资生成表增加星级奖项目金额展示、导出 Excel 及千分位核对", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "Uq", company: "香港明华", owner: "刘蕾", module: "调配", feature: "上船前评估页面", desc: "上船前评估页面底部空白区域去掉，页面尽量少出现嵌套滚动条", att: 2, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P0", backend: "郑海强", frontend: "刘俊", test: "徐徐" },
+      { id: "VR", company: "香港明华", owner: "刘蕾", module: "薪酬", feature: "工资发放（省市截取）", desc: "送银行付款单中，受益人城市如果是中国籍则只取省市名称", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "Vk", company: "香港明华", owner: "刘蕾", module: "人事", feature: "船员池出国标记", desc: "调配计划为出国船员，则船员池列表姓名的图标应显示出国标记提示", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "兰志辉", frontend: "郑海强", test: "徐徐" },
+      { id: "Vm", company: "香港明华", owner: "刘蕾", module: "薪酬", feature: "工资发放（超长换行）", desc: "送银行付款单中，收款银行名称、收款银行地址、账户户名超长自动换行处理", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "XQ", company: "香港明华", owner: "徐徐", module: "培训", feature: "船员资料>教育培训", desc: "同一培训项目的不同专场/期次，在“船员资料-教育培训”中按项目合并展示", att: 0, status: "已发布 (UAT)", remark: "需核对历史导数", result: "(待定)看备注", uat: "12/18", overdue: 0, type: "迭代", pri: "P2", backend: "文鹏远", frontend: "刘俊", test: "徐徐" },
+      { id: "Xc", company: "香港明华", owner: "", module: "调配", feature: "自定义监控表（招聘届次）", desc: "列表中的招聘届次字段没显示对应值，需排查接口映射缺失", att: 1, status: "待开发", remark: "", result: "", uat: "12/18", overdue: 1, type: "迭代", pri: "P2", backend: "兰志辉", frontend: "郑海强", test: "杨方" },
+      { id: "Xd", company: "香港明华", owner: "", module: "调配", feature: "自定义监控表（交互优化）", desc: "交互优化：1、监控表上方 X 作为关闭窗口动作；2、保留筛选条件", att: 1, status: "已发布 (UAT)", remark: "", result: "(UAT)测试通过", uat: "12/18", overdue: 0, type: "迭代", pri: "P2", backend: "兰志辉", frontend: "郑海强", test: "徐徐" },
+      { id: "Xu", company: "东升", owner: "刘蕾", module: "费用", feature: "费用结算>付款单明细>PAY 导出", desc: "付款单明细页面（Crew Fee > Expense Settlement）PAY 格式导出对齐", att: 0, status: "已发布 (UAT)", remark: "", result: "(UAT)测试通过", uat: "12/18", overdue: 0, type: "迭代", pri: "P2", backend: "陈纪法", frontend: "刘辉", test: "杨方" },
+      { id: "Xx", company: "香港明华", owner: "徐徐", module: "培训", feature: "培训日历标题多2个字", desc: "列表页面，培训项目多了2个字符前缀，修正标题格式化切片逻辑", att: 0, status: "已发布 (正式)", remark: "", result: "(生产)测试通过", uat: "12/18", overdue: 0, type: "BUG", pri: "P2", backend: "文鹏远", frontend: "刘俊", test: "徐徐" },
+      { id: "Xy", company: "香港明华", owner: "徐徐", module: "培训", feature: "主要高级船员培训转在船报错", desc: "主要高级船员转在船提交时接口报 500 错，补齐证书有效期空值校验", att: 0, status: "已发布 (UAT)", remark: "", result: "(UAT)测试通过", uat: "12/18", overdue: 0, type: "BUG", pri: "P2", backend: "文鹏远", frontend: "刘俊", test: "徐徐" },
+      { id: "Xz", company: "东升", owner: "陈纪法", module: "船舶", feature: "证书到期智能提醒", desc: "按船舶证书提前 30/60/90 天分级推送至船管主管工作台", att: 1, status: "开发中", remark: "联调接口中", result: "", uat: "12/25", overdue: 0, type: "迭代", pri: "P1", backend: "陈纪法", frontend: "郑海强", test: "杨方" },
+      { id: "YA", company: "外运集运", owner: "杨方", module: "薪酬", feature: "外派船员汇率自动抓取", desc: "对接月度结算基准汇率表，支持按发薪日自动锁汇计算", att: 0, status: "待测试", remark: "待测试验证多币种", result: "", uat: "12/25", overdue: 0, type: "迭代", pri: "P1", backend: "兰志辉", frontend: "刘辉", test: "杨方" },
+      { id: "YB", company: "上海明华", owner: "刘俊", module: "调配", feature: "历史航次批量导入", desc: "因客户方模板字段尚未定稿，暂缓开发等待二次确认", att: 0, status: "已挂起", remark: "等待模板", result: "", uat: "—", overdue: 0, type: "迭代", pri: "P3", backend: "—", frontend: "—", test: "—" }
+    ];
+
+    const state = {
+      q: "",
+      company: "",
+      owner: "",
+      statuses: [], // 多选状态（在表格内筛选）
+      dateScoped: true,
+      overdueOnly: false,
+      statBucket: "all", // all | todo | dev | overdue
+      colMode: "merged",
+      ownerFilter: "",
+      sortKey: "uat",
+      sortAsc: true,
+      colPopOpen: false,
+      selectedId: null
+    };
+
+    const companyColor = n => COMPANIES.find(c => c.name === n)?.color || "#64748b";
+    const ownerStyle = n => OWNERS.find(o => o.name === n) || { bg: "#f1f5f9", fg: "#475569" };
+    const stBadgeCls = s => ({
+      "待评审": "st-review", "待开发": "st-todo", "开发中": "st-dev",
+      "待测试": "st-test", "已发布 (UAT)": "st-uat", "已发布 (正式)": "st-prod", "已挂起": "st-susp"
+    }[s] || "st-review");
+
+    function toggleGroup(head) {
+      head.classList.toggle("open");
+      head.nextElementSibling.style.display = head.classList.contains("open") ? "" : "none";
+    }
+
+    function baseScopedTasks() {
+      return TASKS.filter(t => {
+        if (state.company && t.company !== state.company) return false;
+        if (state.owner) {
+          if (state.owner === "未指派" && t.owner !== "") return false;
+          if (state.owner !== "未指派" && t.owner !== state.owner) return false;
+        }
+        return true;
+      });
+    }
+
+    function filteredTasks() {
+      let list = baseScopedTasks().filter(t => {
+        if (state.statuses.length && !state.statuses.includes(t.status)) return false;
+        if (state.dateScoped && !["12/18", "12/25"].includes(t.uat)) return false;
+        if (state.overdueOnly && !t.overdue) return false;
+        if (state.statBucket === "todo" && !["待评审", "待开发", "待测试"].includes(t.status)) return false;
+        if (state.statBucket === "dev" && t.status !== "开发中") return false;
+        if (state.statBucket === "overdue" && !t.overdue) return false;
+        if (state.q) {
+          const hay = `${t.id} ${t.module} ${t.feature} ${t.desc} ${t.company} ${t.owner}`.toLowerCase();
+          if (!hay.includes(state.q.toLowerCase())) return false;
+        }
+        return true;
+      });
+      list.sort((a, b) => {
+        const va = state.sortKey === "pri" ? a.pri : a.uat;
+        const vb = state.sortKey === "pri" ? b.pri : b.uat;
+        const cmp = va.localeCompare(vb);
+        return state.sortAsc ? cmp : -cmp;
+      });
+      return list;
+    }
+
+    function renderSidebar() {
+      const isAll = !state.company && !state.owner;
+      document.getElementById("allViewBtn").classList.toggle("on", isAll);
+
+      document.getElementById("companyList").innerHTML = COMPANIES.map(c => `
+        <div class="r-item ${state.company === c.name ? 'on' : ''}" onclick="state.company = state.company === '${c.name}' ? '' : '${c.name}'; renderAll()">
+          <span class="dot" style="background:${c.color}"></span>
+          <span class="ell">${c.name}</span>
+          <span class="r-num">${c.count}</span>
+        </div>`).join("");
+
+      const filteredOwners = OWNERS.filter(o => !state.ownerFilter || o.name.toLowerCase().includes(state.ownerFilter.toLowerCase()));
+      document.getElementById("ownerList").innerHTML = filteredOwners.map(o => `
+        <div class="r-item ${state.owner === o.name ? 'on' : ''}" onclick="state.owner = state.owner === '${o.name}' ? '' : '${o.name}'; renderAll()">
+          <span class="person-av" style="background:${o.bg};color:${o.fg}">${o.name === '未指派' ? '—' : o.name.slice(0,1)}</span>
+          <span class="ell">${o.name}</span>
+          <span class="r-num">${o.count}</span>
+        </div>`).join("");
+    }
+
+    function renderFocusBar() {
+      const scoped = baseScopedTasks();
+      const todoCnt = scoped.filter(t => ["待评审", "待开发", "待测试"].includes(t.status)).length;
+      const devCnt = scoped.filter(t => t.status === "开发中").length;
+      const overCnt = scoped.filter(t => t.overdue).length;
+
+      const whoParts = [];
+      if (state.owner) whoParts.push(`${state.owner} 的任务`);
+      if (state.company) whoParts.push(state.company);
+
+      document.getElementById("focusTitle").textContent = whoParts.length ? whoParts.join(" · ") : "全部产研任务";
+      document.getElementById("focusSub").textContent = state.owner
+        ? `当前已聚焦「${state.owner}」名下任务（示例数据共 ${scoped.length} 条），上方/表格内可随时切换状态`
+        : "左侧只留「全部 / 公司 / 处理人」，点击任意处理人即可聚焦个人工作台";
+
+      const isGlobal = !state.company && !state.owner;
+      document.getElementById("statPills").innerHTML = `
+        <div class="stat-pill ${state.statBucket === 'all' ? 'active' : ''}" onclick="state.statBucket='all'; renderAll()">
+          <span class="sp-k">全部</span><span class="sp-v">${isGlobal ? 1094 : scoped.length}</span>
+        </div>
+        <div class="stat-pill ${state.statBucket === 'todo' ? 'active' : ''}" onclick="state.statBucket = state.statBucket==='todo'?'all':'todo'; renderAll()">
+          <span class="sp-k">待办</span><span class="sp-v">${isGlobal ? 179 : todoCnt}</span>
+        </div>
+        <div class="stat-pill ${state.statBucket === 'dev' ? 'active' : ''}" onclick="state.statBucket = state.statBucket==='dev'?'all':'dev'; renderAll()">
+          <span class="sp-k">开发中</span><span class="sp-v">${isGlobal ? 28 : devCnt}</span>
+        </div>
+        <div class="stat-pill warn ${state.statBucket === 'overdue' ? 'active' : ''}" onclick="state.statBucket = state.statBucket==='overdue'?'all':'overdue'; renderAll()">
+          <span class="sp-k">逾期</span><span class="sp-v">${isGlobal ? 71 : overCnt}</span>
+        </div>
+      `;
+    }
+
+    function renderStatusStrip() {
+      const scoped = baseScopedTasks();
+      const counts = Object.fromEntries(ALL_STATUSES.map(s => [s, scoped.filter(t => t.status === s).length]));
+      const strip = document.getElementById("statusStrip");
+      strip.innerHTML = `<span class="strip-lbl">状态筛选（可多选）：</span>` +
+        `<button class="st-filter-pill ${state.statuses.length === 0 ? 'on' : ''}" onclick="state.statuses=[]; renderAll()">全部</button>` +
+        ALL_STATUSES.map(s => {
+          const on = state.statuses.includes(s);
+          return `<button class="st-filter-pill ${on ? 'on' : ''}" onclick="toggleStatus('${s}')">${s}<span class="n">${counts[s]}</span></button>`;
+        }).join("");
+    }
+
+    function toggleStatus(s) {
+      const idx = state.statuses.indexOf(s);
+      if (idx >= 0) state.statuses.splice(idx, 1);
+      else state.statuses.push(s);
+      renderAll();
+    }
+
+    function renderTable() {
+      const list = filteredTasks();
+      const tbl = document.getElementById("taskTable");
+      const thead = document.getElementById("tblHead");
+      const tbody = document.getElementById("tblBody");
+
+      tbl.className = state.colMode === "full" ? "full-mode" : "";
+
+      const statusThHtml = `
+        <th style="width:138px">
+          <div class="th-filter-wrap" onclick="event.stopPropagation(); state.colPopOpen = !state.colPopOpen; renderTable()">
+            <span>状态</span>
+            <span class="funnel-btn ${state.statuses.length ? 'active' : ''}" title="按状态筛选">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="${state.statuses.length ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            </span>
+            <div class="col-popover ${state.colPopOpen ? 'open' : ''}" onclick="event.stopPropagation()">
+              ${ALL_STATUSES.map(s => `
+                <label class="pop-opt">
+                  <input type="checkbox" ${state.statuses.includes(s) ? 'checked' : ''} onchange="toggleStatus('${s}')" />
+                  <span>${s}</span>
+                </label>`).join("")}
+              <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid var(--border-soft);">
+                <button class="btn" style="height:26px;font-size:12px;padding:0 8px;" onclick="state.statuses=[]; state.colPopOpen=false; renderAll()">清空</button>
+                <button class="btn primary" style="height:26px;font-size:12px;padding:0 10px;" onclick="state.colPopOpen=false; renderTable()">确定</button>
+              </div>
+            </div>
+          </div>
+        </th>`;
+
+      if (state.colMode === "merged") {
+        thead.innerHTML = `<tr>
+          <th style="width:68px">编号</th>
+          <th style="width:104px">公司</th>
+          <th style="width:126px">处理人</th>
+          <th>功能与业务描述</th>
+          ${statusThHtml}
+          <th style="width:124px">测试结果</th>
+          <th class="srt" style="width:110px" onclick="toggleSort('uat')">计划 UAT ↕</th>
+          <th style="width:68px">类型</th>
+          <th class="srt" style="width:74px" onclick="toggleSort('pri')">优先级 ↕</th>
+        </tr>`;
+      } else {
+        thead.innerHTML = `<tr>
+          <th style="width:66px">记录</th><th style="width:100px">公司</th><th style="width:120px">处理人</th>
+          <th style="width:86px">模块</th><th style="width:200px">功能</th><th style="width:260px">功能描述</th>
+          ${statusThHtml}
+          <th style="width:130px">测试备注</th><th style="width:116px">测试结果</th>
+          <th class="srt" style="width:108px" onclick="toggleSort('uat')">计划 UAT ↕</th>
+          <th style="width:68px">类型</th><th class="srt" style="width:72px" onclick="toggleSort('pri')">优先级 ↕</th>
+        </tr>`;
+      }
+
+      tbody.innerHTML = list.length ? list.map(t => {
+        const os = ownerStyle(t.owner);
+        const ownerHtml = t.owner
+          ? `<span style="display:inline-flex;align-items:center;gap:7px;"><span class="person-av" style="background:${os.bg};color:${os.fg}">${t.owner.slice(0,1)}</span><span class="ell">${t.owner}</span></span>`
+          : `<span style="color:var(--dim)">未指派</span>`;
+        const mainCols = state.colMode === "merged"
+          ? `<td>
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span class="mod-tag">${t.module}</span>
+                <span class="main-title" title="${t.feature}">${t.feature}</span>
+              </div>
+              <div class="main-desc" title="${t.desc}">${t.desc}</div>
+            </td>`
+          : `<td><span class="mod-tag">${t.module}</span></td>
+             <td><div class="main-title">${t.feature}</div></td>
+             <td><div class="main-desc">${t.desc}</div></td>`;
+        const remarkCol = state.colMode === "full" ? `<td><div class="main-desc">${t.remark || "—"}</div></td>` : "";
+
+        return `
+          <tr class="${t.overdue ? 'past' : ''} ${t.status === '已挂起' ? 'susp-row' : ''}" onclick="openDrawer('${t.id}')">
+            <td class="cell-id">#${t.id}</td>
+            <td><span class="ell" style="display:block;">${t.company}</span></td>
+            <td>${ownerHtml}</td>
+            ${mainCols}
+            <td><span class="st-pill ${stBadgeCls(t.status)}"><span class="st-dot"></span>${t.status}</span></td>
+            ${remarkCol}
+            <td style="font-size:12.5px;color:${t.result.includes('通过') ? 'var(--success)' : 'var(--muted)'};">${t.result || "—"}</td>
+            <td style="font-family:var(--mono);font-size:12.5px;color:${t.overdue ? 'var(--danger)' : 'var(--ink-2)'};">${t.uat}${t.overdue ? `<span class="late-badge">+${t.overdue}d</span>` : ""}</td>
+            <td>${t.type === 'BUG' ? `<span class="bug-tag">BUG</span>` : `<span style="color:var(--muted);font-size:12.5px;">迭代</span>`}</td>
+            <td><span class="pri ${t.pri}">${t.pri}</span></td>
+          </tr>`;
+      }).join("") : `<tr><td colspan="${state.colMode === 'merged' ? 9 : 12}" style="text-align:center;padding:48px;color:var(--dim);">当前筛选下暂无任务</td></tr>`;
+
+      document.getElementById("pagerMeta").textContent = `当前显示 ${list.length} 条 · 第 1 页`;
+    }
+
+    function toggleSort(key) {
+      if (state.sortKey === key) state.sortAsc = !state.sortAsc;
+      else { state.sortKey = key; state.sortAsc = true; }
+      renderTable();
+    }
+
+    function openDrawer(id) {
+      const t = TASKS.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById("drawerMeta").textContent = `#${t.id} · ${t.company} / ${t.module}`;
+      document.getElementById("drawerTitle").textContent = t.feature;
+      document.getElementById("dStatus").value = t.status;
+      document.getElementById("dPriority").value = t.pri;
+      document.getElementById("dUat").value = t.uat;
+      document.getElementById("dFeature").value = t.feature;
+      document.getElementById("dDesc").value = t.desc;
+      document.getElementById("dReadonly").innerHTML = `
+        <span style="color:var(--dim)">产品负责</span><span>${t.owner || "未指派"}</span>
+        <span style="color:var(--dim)">后端 / 前端</span><span>${t.backend} / ${t.frontend}</span>
+        <span style="color:var(--dim)">测试</span><span>${t.test}</span>
+        <span style="color:var(--dim)">测试结果</span><span>${t.result || "—"}</span>
+      `;
+      document.getElementById("drawerBackdrop").classList.add("open");
+    }
+    function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); }
+
+    function renderAll() {
+      renderSidebar();
+      renderFocusBar();
+      renderStatusStrip();
+      renderTable();
+    }
+
+    document.getElementById("allViewBtn").onclick = () => {
+      state.company = ""; state.owner = ""; state.statBucket = "all"; state.statuses = []; state.overdueOnly = false;
+      document.getElementById("overdueOnlyBtn").classList.remove("warn-on");
+      renderAll();
+    };
+    document.getElementById("focusMeBtn").onclick = () => {
+      state.owner = state.owner === "刘蕾" ? "" : "刘蕾";
+      state.statBucket = "all";
+      renderAll();
+    };
+    document.getElementById("ownerSearch").oninput = e => { state.ownerFilter = e.target.value; renderSidebar(); };
+    document.getElementById("searchInput").oninput = e => { state.q = e.target.value; renderTable(); };
+    document.getElementById("dateChipBtn").onclick = e => {
+      state.dateScoped = !state.dateScoped;
+      e.target.classList.toggle("on", state.dateScoped);
+      e.target.textContent = state.dateScoped ? "计划 UAT：12/18 · 12/25" : "计划 UAT：全部日期";
+      renderTable();
+    };
+    document.getElementById("overdueOnlyBtn").onclick = e => {
+      state.overdueOnly = !state.overdueOnly;
+      e.target.classList.toggle("warn-on", state.overdueOnly);
+      renderTable();
+    };
+    document.getElementById("resetBtn").onclick = () => {
+      state.q = ""; state.company = ""; state.owner = ""; state.statuses = []; state.overdueOnly = false; state.statBucket = "all"; state.dateScoped = true;
+      document.getElementById("searchInput").value = "";
+      document.getElementById("dateChipBtn").classList.add("on");
+      document.getElementById("dateChipBtn").textContent = "计划 UAT：12/18 · 12/25";
+      document.getElementById("overdueOnlyBtn").classList.remove("warn-on");
+      renderAll();
+    };
+    document.querySelectorAll("[data-colmode]").forEach(btn => {
+      btn.onclick = () => {
+        state.colMode = btn.dataset.colmode;
+        document.querySelectorAll("[data-colmode]").forEach(b => b.classList.toggle("on", b === btn));
+        renderTable();
+      };
+    });
+    document.addEventListener("click", () => { if (state.colPopOpen) { state.colPopOpen = false; renderTable(); } });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+    renderAll();
+  </script>
+</body>
+</html>
