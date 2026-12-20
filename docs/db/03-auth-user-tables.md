@@ -1,0 +1,42 @@
+# 03 · 用户与权限表
+
+> 所属库：`immp_bi` ｜ 对应索引：[index.md](index.md)
+> 职责：存储系统登录账号、管理员与普通成员两级权限、WPS 处理人及默认岗位绑定信息。
+
+---
+
+## 1. `users`（系统用户表）
+
+Prisma Model：`User`
+
+| 列名 | 类型 | 可空 | 默认值 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | `INT` | NO | `AUTO_INCREMENT` | PK | 自增主键 |
+| `username` | `VARCHAR(64)` | NO | — | UQ | 登录账号（唯一，写入审计 `task_changes.actor`） |
+| `display_name` | `VARCHAR(64)` | NO | — | — | 显示姓名（顶栏头像旁展示） |
+| `password_hash` | `VARCHAR(255)` | NO | — | — | `scrypt` 加盐密码哈希（格式 `saltHex:hashHex`） |
+| `role` | `ENUM('ADMIN','PM','DEV','VIEWER')` | NO | `'DEV'` | — | 账号权限；当前简化为两级：`ADMIN`（管理员）与 `DEV`（普通成员） |
+| `wps_owner_name` | `VARCHAR(64)` | YES | `NULL` | — | 绑定的 WPS 处理人姓名（对应 `people.name`），登录后自动选中其任务 |
+| `wps_account` | `VARCHAR(128)` | YES | `NULL` | — | 选填：WPS 登录账号/邮箱/手机号备注 |
+| `default_owner_role` | `ENUM('PRODUCT','BACKEND','FRONTEND','TEST')` | YES | `NULL` | — | 新建任务时默认写入的 WPS 负责人列（为空时前端按历史任务最多岗位自动推断） |
+| `is_active` | `TINYINT(1)` | NO | `true` | — | 启停开关（`false` 时拒绝登录与 JWT 验证） |
+| `created_at` | `DATETIME(3)` | NO | `CURRENT_TIMESTAMP(3)` | — | 创建时间 |
+| `updated_at` | `DATETIME(3)` | NO | — | — | 最后更新时间 |
+
+**业务约束（应用层保证）**：
+- 管理员不可删除或停用当前登录的自己；
+- 系统至少保留一个启用的 `ADMIN` 账号；
+- 初始化管理员通过脚本 `SEED_ADMIN_PASSWORD='<密码>' pnpm -C apps/api db:seed-admin` 执行，源码中不硬编码密码。
+
+---
+
+## 2. `user_companies`（用户可见公司关联表 · 预留）
+
+Prisma Model：`UserCompany`
+
+| 列名 | 类型 | 可空 | 键 | 说明 |
+|---|---|---|---|---|
+| `user_id` | `INT` | NO | PK / FK | 关联 `users.id`（`ON DELETE CASCADE`） |
+| `company_id` | `INT` | NO | PK / FK | 关联 `companies.id`（`ON DELETE CASCADE`） |
+
+**当前策略**：按简化多用户方案，暂不通过界面分配公司隔离；当用户未关联任何 `user_companies` 记录时，`TasksService.scopeWhere` 与 `StatsService.scopeWhere` 返回全量公司范围。

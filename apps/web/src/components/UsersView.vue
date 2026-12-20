@@ -307,7 +307,7 @@ onMounted(loadUsers);
         <el-input
           v-model="userForm.username"
           :disabled="editMode === 'edit'"
-          placeholder="字母、数字或 . _ -"
+          placeholder="支持邮箱或字母、数字、. _ -"
         />
       </div>
       <div class="field">

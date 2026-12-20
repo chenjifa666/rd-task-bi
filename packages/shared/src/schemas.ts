@@ -85,7 +85,7 @@ export const AdminCreateUserSchema = z.object({
     .trim()
     .min(2, "账号至少 2 位")
     .max(64)
-    .regex(/^[a-zA-Z0-9._-]+$/, "账号仅支持字母、数字及 . _ -"),
+    .regex(/^[a-zA-Z0-9._@+-]+$/, "账号仅支持字母、数字及 @ . _ - +"),
   displayName: z.string().trim().min(1, "姓名不能为空").max(64),
   password: z.string().min(6, "初始密码至少 6 位").max(128),
   isAdmin: z.boolean().default(false),
