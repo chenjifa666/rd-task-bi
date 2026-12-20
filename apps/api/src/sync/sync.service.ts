@@ -176,6 +176,14 @@ export class SyncService {
       } catch (e) {
         this.logger.warn(`原始元数据拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
       }
+      try {
+        const collabMap = await this.kdocs.listCollaborators();
+        for (const [name, userId] of Object.entries(collabMap)) {
+          if (!contactMap[name]) contactMap[name] = userId;
+        }
+      } catch (e) {
+        this.logger.warn(`文档协作者列表拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
+      }
 
       const items = records.map((r) => ({
         wpsRecordId: r.id,
@@ -376,6 +384,7 @@ export class SyncService {
     record: WpsRecord,
     attachments?: AttachmentRef[],
     actor = "system:writeback",
+    source = "writeback",
   ) {
     const existingOds = await this.prisma.wpsSyncRecord.findUnique({
       where: {
@@ -425,7 +434,7 @@ export class SyncService {
       },
     });
 
-    await this.normalizeRecords([ods], { actor, source: "writeback" });
+    await this.normalizeRecords([ods], { actor, source });
   }
 
   private async ingestOdsAndNormalize(

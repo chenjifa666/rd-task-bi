@@ -52,6 +52,7 @@ export const CreateTaskBodySchema = z.object({
   ownerFrontend: z.string().trim().optional(),
   ownerTest: z.string().trim().optional(),
   reporter: z.string().trim().optional(),
+  confirm: z.boolean().optional(),
 });
 
 export type CreateTaskBodyDto = z.infer<typeof CreateTaskBodySchema>;
@@ -112,3 +113,9 @@ export const AdminResetPasswordSchema = z.object({
 });
 
 export type AdminResetPasswordDto = z.infer<typeof AdminResetPasswordSchema>;
+
+export const CreateApiKeySchema = z.object({
+  name: z.string().trim().min(1, "Key 名称不能为空").max(64),
+});
+
+export type CreateApiKeyDto = z.infer<typeof CreateApiKeySchema>;

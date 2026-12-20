@@ -165,7 +165,7 @@ export class KdocsService implements KdocsAdapter {
     const fileId = this.requireFileId();
     const attachments: Record<string, AttachmentRef[]> = {};
     const contacts: Record<string, string> = {};
-    const contactCols = ["产品负责人", "后端负责人", "前端负责人", "测试人员"];
+    const contactCols = ["产品负责人", "后端负责人", "前端负责人", "测试人员", "提出人"];
 
     const collectContact = (val: unknown) => {
       if (!val) return;
@@ -215,6 +215,29 @@ export class KdocsService implements KdocsAdapter {
       await new Promise((r) => setTimeout(r, 200));
     }
     return { attachments, contacts };
+  }
+
+  async listCollaborators(): Promise<Record<string, string>> {
+    const fileId = this.requireFileId();
+    const data = await this.enqueue(() =>
+      this.call(
+        {
+          command: "list-document-collaborators",
+          file_id: fileId,
+          limit: 500,
+        },
+        120_000,
+        "drive",
+      ),
+    );
+    const users = Array.isArray(data?.data?.users) ? data.data.users : [];
+    const map: Record<string, string> = {};
+    for (const u of users) {
+      const id = String(u?.user_id ?? "").trim();
+      const name = String(u?.nickname ?? "").trim();
+      if (id && name) map[name] = id;
+    }
+    return map;
   }
 
   async attachmentUrl(uploadId: string): Promise<string> {

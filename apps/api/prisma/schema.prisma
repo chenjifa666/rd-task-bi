@@ -281,6 +281,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   companies UserCompany[]
+  apiKeys   ApiKey[]
 
   @@map("users")
 }
@@ -294,4 +295,21 @@ model UserCompany {
 
   @@id([userId, companyId])
   @@map("user_companies")
+}
+
+model ApiKey {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  name       String    @db.VarChar(64)
+  keyPrefix  String    @map("key_prefix") @db.VarChar(24)
+  keyHash    String    @unique @map("key_hash") @db.Char(64)
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime? @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("api_keys")
 }

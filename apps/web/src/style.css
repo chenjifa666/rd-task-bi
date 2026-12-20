@@ -1457,3 +1457,49 @@ body {
 }
 .identity-opt:hover { background: var(--surface-soft); }
 .identity-opt.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+/* ===== MCP API Key 管理区 ===== */
+.mcp-create-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mcp-secret-box {
+  border: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 0;
+}
+.mcp-secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+.mcp-secret-val {
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 12.5px;
+  word-break: break-all;
+  border-radius: 0;
+}
+.mcp-snippet {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  border-radius: 0;
+}

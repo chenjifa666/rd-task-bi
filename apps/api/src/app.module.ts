@@ -9,6 +9,7 @@ import { HttpExceptionFilter } from "./common/http-exception.filter";
 import { TraceInterceptor } from "./common/trace.interceptor";
 import { ENV } from "./config/env";
 import { KdocsModule } from "./kdocs/kdocs.module";
+import { McpModule } from "./mcp/mcp.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { StatsModule } from "./stats/stats.module";
 import { SyncModule } from "./sync/sync.module";
@@ -25,6 +26,7 @@ import { TasksModule } from "./tasks/tasks.module";
     StatsModule,
     AttachmentsModule,
     AuthModule,
+    McpModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

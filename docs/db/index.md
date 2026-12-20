@@ -49,6 +49,7 @@
 |---|---|---|---|
 | `users` | `User` | 登录账号、管理员标志、WPS 处理人绑定与默认岗位 | `UQ(username)` |
 | `user_companies` | `UserCompany` | 预留用户 ↔ 可见公司多对多绑定 | `PK(user_id, company_id)` |
+| `api_keys` | `ApiKey` | 用户专属 MCP / API 接入 Key（仅存 SHA-256 哈希） | `UQ(key_hash)`、`IDX(user_id, revoked_at)` |
 
 ---
 
@@ -60,7 +61,7 @@ wps_sync_runs (1) ──< wps_sync_records (N) ──< wps_record_versions (N)
                               ▼
 task_statuses (1) ──< tasks >── (0..1) modules
                         │
-                        ├──< task_companies >── companies ──< user_companies >── users
+                        ├──< task_companies >── companies ──< user_companies >── users ──< api_keys
                         ├──< task_owners    >── people
                         ├──< task_changes
                         └──< attachments

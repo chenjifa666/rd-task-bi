@@ -14,6 +14,7 @@ import {
   AdminResetPasswordSchema,
   AdminUpdateUserSchema,
   ChangePasswordBodySchema,
+  CreateApiKeySchema,
   LoginBodySchema,
   UpdateProfileBodySchema,
 } from "@immp/shared";
@@ -327,6 +328,82 @@ export class AuthService {
       create: { username, displayName, passwordHash, role, isActive: true },
       update: { displayName, passwordHash, role, isActive: true },
     });
+  }
+
+  async listMyApiKeys(userId: number) {
+    if (!userId) {
+      throw new BadRequestException("当前为本地免密模式，请先登录具体账号后再管理 MCP Key");
+    }
+    const items = await this.prisma.apiKey.findMany({
+      where: { userId },
+      orderBy: [{ revokedAt: "asc" }, { id: "desc" }],
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        lastUsedAt: true,
+        expiresAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+    });
+    return { items };
+  }
+
+  async createMyApiKey(userId: number, rawBody: unknown) {
+    if (!userId) {
+      throw new BadRequestException("当前为本地免密模式，请先登录具体账号后再创建 MCP Key");
+    }
+    const parsed = CreateApiKeySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+
+    const plainKey = `immp_k_${crypto.randomBytes(24).toString("base64url")}`;
+    const keyPrefix = plainKey.slice(0, 14);
+    const keyHash = crypto.createHash("sha256").update(plainKey).digest("hex");
+
+    const created = await this.prisma.apiKey.create({
+      data: {
+        userId,
+        name: parsed.data.name,
+        keyPrefix,
+        keyHash,
+      },
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        lastUsedAt: true,
+        expiresAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+    });
+
+    return { apiKey: created, plainKey };
+  }
+
+  async revokeMyApiKey(userId: number, keyId: number) {
+    if (!userId) {
+      throw new BadRequestException("当前为本地免密模式，请先登录具体账号");
+    }
+    const existing = await this.prisma.apiKey.findUnique({
+      where: { id: keyId },
+      select: { id: true, userId: true, revokedAt: true },
+    });
+    if (!existing || existing.userId !== userId) {
+      throw new NotFoundException("API Key 不存在");
+    }
+    if (!existing.revokedAt) {
+      await this.prisma.apiKey.update({
+        where: { id: keyId },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return { ok: true, id: keyId };
   }
 
   async listAudit(params: { taskId?: string; actor?: string; page?: number; size?: number }) {

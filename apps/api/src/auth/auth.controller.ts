@@ -70,6 +70,24 @@ export class AuthController {
     return this.authService.changePassword(user?.id ?? 0, body);
   }
 
+  @Get("auth/api-keys")
+  listMyApiKeys(@CurrentUser() user?: AuthUser) {
+    return this.authService.listMyApiKeys(user?.id ?? 0);
+  }
+
+  @Post("auth/api-keys")
+  createMyApiKey(@Body() body: unknown, @CurrentUser() user?: AuthUser) {
+    return this.authService.createMyApiKey(user?.id ?? 0, body);
+  }
+
+  @Delete("auth/api-keys/:id")
+  revokeMyApiKey(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.revokeMyApiKey(user?.id ?? 0, id);
+  }
+
   @Get("audit")
   @Roles("ADMIN", "PM")
   audit(

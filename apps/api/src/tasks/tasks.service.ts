@@ -474,13 +474,14 @@ export class TasksService {
     }
 
     const actor = user?.username || "api:anonymous";
+    const source = user?.authType === "api_key" ? "mcp" : "writeback";
 
     // 回读 WPS 保持严格一致；若回读失败则按 patch 更新本地库并标 LOCAL_DIRTY
     try {
       const freshList = await this.kdocs.listRecords();
       const fresh = freshList.find((r) => r.id === beforeTask.wpsRecordId);
       if (fresh) {
-        await this.syncService.upsertSingleFromWps(fresh, undefined, actor);
+        await this.syncService.upsertSingleFromWps(fresh, undefined, actor, source);
         const updated = await this.getById(beforeTask.wpsRecordId, user);
         return { changed: true, diff, task: updated };
       }
@@ -496,6 +497,7 @@ export class TasksService {
       { id: beforeTask.wpsRecordId, fields: mergedRaw },
       undefined,
       actor,
+      source,
     );
     const updated = await this.getById(beforeTask.wpsRecordId, user);
     return { changed: true, diff, task: updated };
@@ -517,6 +519,22 @@ export class TasksService {
       .filter((x): x is { id: string; nickName: string } => Boolean(x));
   }
 
+  private async resolveDefaultOwnerRole(
+    user?: AuthUser,
+  ): Promise<"PRODUCT" | "BACKEND" | "FRONTEND" | "TEST"> {
+    if (user?.defaultOwnerRole) return user.defaultOwnerRole;
+    if (user?.wpsOwnerName) {
+      const grouped = await this.prisma.taskOwner.groupBy({
+        by: ["role"],
+        where: { person: { name: user.wpsOwnerName } },
+        _count: { role: true },
+        orderBy: { _count: { role: "desc" } },
+      });
+      if (grouped[0]?.role) return grouped[0].role;
+    }
+    return "PRODUCT";
+  }
+
   async createTask(rawBody: unknown, user?: AuthUser) {
     const parsed = CreateTaskBodySchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -525,25 +543,50 @@ export class TasksService {
       );
     }
     const b = parsed.data;
-    const fields: Record<string, unknown> = {
-      [FIELD.companyAll]: [b.company],
-      [FIELD.feature]: b.feature,
-      [FIELD.status]: txt(b.status) || "待评审",
-      [FIELD.type]: txt(b.type) || "需求",
-      [FIELD.priority]: txt(b.priority) || "P2",
-      [FIELD.openedAt]: toWpsField("openedAt", txt(b.openedAt) || todayIso()),
-    };
-    if (txt(b.module)) fields[FIELD.module] = txt(b.module);
-    if (txt(b.description)) fields[FIELD.description] = txt(b.description);
-    if (txt(b.uatPlan)) fields[FIELD.uatPlan] = toWpsField("uatPlan", b.uatPlan);
+    const status = txt(b.status) || "待评审";
+    const type = txt(b.type) || "需求";
+    const priority = txt(b.priority) || "P2";
+    const openedAt = txt(b.openedAt) || todayIso();
+
+    let ownerProduct = txt(b.ownerProduct);
+    let ownerBackend = txt(b.ownerBackend);
+    let ownerFrontend = txt(b.ownerFrontend);
+    let ownerTest = txt(b.ownerTest);
+
+    const hasExplicitOwner = Boolean(
+      ownerProduct || ownerBackend || ownerFrontend || ownerTest,
+    );
+    if (!hasExplicitOwner && user?.wpsOwnerName) {
+      const role = await this.resolveDefaultOwnerRole(user);
+      if (role === "PRODUCT") ownerProduct = user.wpsOwnerName;
+      else if (role === "BACKEND") ownerBackend = user.wpsOwnerName;
+      else if (role === "FRONTEND") ownerFrontend = user.wpsOwnerName;
+      else if (role === "TEST") ownerTest = user.wpsOwnerName;
+    }
 
     const reporter =
       txt(b.reporter) ||
       user?.wpsOwnerName ||
       (user && user.id > 0 ? user.displayName : "");
+
+    const fields: Record<string, unknown> = {
+      [FIELD.companyAll]: [b.company],
+      [FIELD.feature]: b.feature,
+      [FIELD.status]: status,
+      [FIELD.type]: type,
+      [FIELD.priority]: priority,
+      [FIELD.openedAt]: toWpsField("openedAt", openedAt),
+    };
+    if (txt(b.module)) fields[FIELD.module] = txt(b.module);
+    if (txt(b.description)) fields[FIELD.description] = txt(b.description);
+    if (txt(b.uatPlan)) fields[FIELD.uatPlan] = toWpsField("uatPlan", b.uatPlan);
     if (reporter) fields[FIELD.reporter] = reporter;
 
     const warnings: string[] = [];
+    if (!hasExplicitOwner && user && user.id > 0 && !user.wpsOwnerName) {
+      warnings.push("当前账号尚未绑定 WPS 处理人，新建任务未自动指派负责人，请在个人中心绑定");
+    }
+
     const assignContact = async (
       rawName: string | undefined,
       fieldName: string,
@@ -558,10 +601,81 @@ export class TasksService {
       fields[fieldName] = multi ? contacts : contacts[0];
     };
 
-    await assignContact(b.ownerProduct, FIELD.ownerProduct, false);
-    await assignContact(b.ownerBackend, FIELD.ownerBackend, true);
-    await assignContact(b.ownerFrontend, FIELD.ownerFrontend, true);
-    await assignContact(b.ownerTest, FIELD.ownerTest, true);
+    await assignContact(ownerProduct, FIELD.ownerProduct, false);
+    await assignContact(ownerBackend, FIELD.ownerBackend, true);
+    await assignContact(ownerFrontend, FIELD.ownerFrontend, true);
+    await assignContact(ownerTest, FIELD.ownerTest, true);
+
+    if (b.confirm === false) {
+      const featureWords = b.feature
+        .split(/[\s,，、/【】\[\]>-]+/)
+        .map((w) => w.trim())
+        .filter((w) => w.length >= 2)
+        .slice(0, 4);
+      const duplicates = await this.prisma.task.findMany({
+        where: {
+          deletedAt: null,
+          companyDisplay: b.company,
+          ...(featureWords.length
+            ? {
+                OR: featureWords.map((w) => ({
+                  feature: { contains: w },
+                })),
+              }
+            : { feature: { contains: b.feature } }),
+        },
+        select: {
+          wpsRecordId: true,
+          companyDisplay: true,
+          moduleDisplay: true,
+          feature: true,
+          statusDisplay: true,
+          ownerProductDisplay: true,
+          ownerBackendDisplay: true,
+          ownerFrontendDisplay: true,
+          ownerTestDisplay: true,
+        },
+        orderBy: { id: "desc" },
+        take: 5,
+      });
+
+      return {
+        dryRun: true,
+        needConfirm: true,
+        planned: {
+          company: b.company,
+          module: txt(b.module),
+          feature: b.feature,
+          description: txt(b.description),
+          status,
+          type,
+          priority,
+          uatPlan: txt(b.uatPlan),
+          openedAt,
+          reporter,
+          ownerProduct,
+          ownerBackend,
+          ownerFrontend,
+          ownerTest,
+        },
+        duplicates: duplicates.map((d) => ({
+          id: d.wpsRecordId,
+          company: d.companyDisplay,
+          module: d.moduleDisplay,
+          feature: d.feature,
+          status: d.statusDisplay,
+          owners: [
+            d.ownerProductDisplay,
+            d.ownerBackendDisplay,
+            d.ownerFrontendDisplay,
+            d.ownerTestDisplay,
+          ]
+            .filter(Boolean)
+            .join(" / "),
+        })),
+        warnings,
+      };
+    }
 
     let res: any;
     try {
@@ -585,9 +699,10 @@ export class TasksService {
     }
 
     const actor = user?.username || "api:anonymous";
+    const source = user?.authType === "api_key" ? "mcp" : "writeback";
     let recordDto: any = null;
     if (createdWps) {
-      await this.syncService.upsertSingleFromWps(createdWps, [], actor);
+      await this.syncService.upsertSingleFromWps(createdWps, [], actor, source);
       recordDto = await this.getById(createdWps.id, user);
     }
 
@@ -628,6 +743,7 @@ export class TasksService {
     }
 
     const actor = user?.username || "api:anonymous";
+    const source = user?.authType === "api_key" ? "mcp" : "writeback";
     const mergedRaw = {
       ...((task.syncRecord?.rawJson ?? {}) as Record<string, unknown>),
       [FIELD.status]: "已挂起",
@@ -636,6 +752,7 @@ export class TasksService {
       { id: task.wpsRecordId, fields: mergedRaw },
       undefined,
       actor,
+      source,
     );
     const updated = await this.getById(task.wpsRecordId, user);
     return { changed: true, task: updated };

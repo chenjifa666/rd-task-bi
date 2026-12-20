@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
       allowedHosts: true,
       proxy: {
         "/api": { target: apiTarget, changeOrigin: true },
+        "/mcp": { target: apiTarget, changeOrigin: true },
       },
     },
   };

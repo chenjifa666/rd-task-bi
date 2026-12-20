@@ -40,3 +40,21 @@ Prisma Model：`UserCompany`
 | `company_id` | `INT` | NO | PK / FK | 关联 `companies.id`（`ON DELETE CASCADE`） |
 
 **当前策略**：按简化多用户方案，暂不通过界面分配公司隔离；当用户未关联任何 `user_companies` 记录时，`TasksService.scopeWhere` 与 `StatsService.scopeWhere` 返回全量公司范围。
+
+---
+
+## 3. `api_keys`（用户专属 MCP / API 凭证表）
+
+Prisma Model：`ApiKey`
+
+| 列名 | 类型 | 可空 | 默认值 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | `INT` | NO | `AUTO_INCREMENT` | PK | 自增主键 |
+| `user_id` | `INT` | NO | — | FK / IDX | 关联 `users.id`（`ON DELETE CASCADE`） |
+| `name` | `VARCHAR(64)` | NO | — | — | Key 备注名称（如 `Cursor-主力机`） |
+| `key_prefix` | `VARCHAR(24)` | NO | — | — | 脱敏展示前缀（如 `immp_k_ab12cd`） |
+| `key_hash` | `CHAR(64)` | NO | — | UQ | 原文 Key 的 SHA-256 十六进制哈希（库内不存明文） |
+| `last_used_at` | `DATETIME(3)` | YES | `NULL` | — | 最近一次通过 MCP / API 使用的时间 |
+| `expires_at` | `DATETIME(3)` | YES | `NULL` | — | 过期时间（可选，`NULL` 表示长期有效） |
+| `revoked_at` | `DATETIME(3)` | YES | `NULL` | IDX | 吊销时间（非空即失效；联合索引 `api_keys_user_id_revoked_at_idx`） |
+| `created_at` | `DATETIME(3)` | NO | `CURRENT_TIMESTAMP(3)` | — | 创建时间 |

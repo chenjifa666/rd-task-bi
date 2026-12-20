@@ -17,6 +17,7 @@ export interface AuthUser {
   defaultOwnerRole: OwnerRole | null;
   companyIds: number[];
   companyNames: string[];
+  authType?: "jwt" | "api_key" | "anonymous";
 }
 
 export const CurrentUser = createParamDecorator(
