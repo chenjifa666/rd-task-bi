@@ -18,7 +18,6 @@ import {
   SwitchButton,
   User,
 } from "@element-plus/icons-vue";
-import UatDateSelect from "./components/UatDateSelect.vue";
 import LoginView from "./components/LoginView.vue";
 import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
 import UsersView from "./components/UsersView.vue";
@@ -150,12 +149,15 @@ function avatarStyle(name: string) {
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-function defaultUatDates() {
+function defaultUatRange() {
   const now = new Date();
   const mondayOffset = (now.getDay() + 6) % 7;
-  const friday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 4 - mondayOffset);
-  const nextFriday = new Date(friday.getFullYear(), friday.getMonth(), friday.getDate() + 7);
-  return [dateKey(friday), dateKey(nextFriday)];
+  const thisFriday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 4 - mondayOffset);
+  const lastFriday = new Date(thisFriday.getFullYear(), thisFriday.getMonth(), thisFriday.getDate() - 7);
+  return {
+    uatFrom: dateKey(lastFriday),
+    uatTo: dateKey(thisFriday),
+  };
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -206,14 +208,24 @@ const order = ref<"asc" | "desc">("asc");
 const sort = ref("uatPlan");
 const loading = ref(false);
 
+const DEFAULT_STATUS_FILTERS = [
+  "待评审",
+  "待设计",
+  "待开发",
+  "开发中",
+  "已发布（UAT）",
+];
+
+const initialUatRange = defaultUatRange();
 const filters = reactive({
   q: "",
   company: "",
-  status: [] as string[],
+  status: [...DEFAULT_STATUS_FILTERS],
   owner: "",
   priority: "",
   overdue: false,
-  uatDates: defaultUatDates(),
+  uatFrom: initialUatRange.uatFrom,
+  uatTo: initialUatRange.uatTo,
 });
 
 const open = reactive({ company: false, owner: true });
@@ -401,11 +413,6 @@ async function loadStats() {
 async function loadSync() {
   sync.value = await api("/api/sync/status");
 }
-const dateCounts = ref<Record<string, number>>({});
-async function loadDateCounts() {
-  const data = await api<{ items: { date: string; count: number }[] }>("/api/stats/uat-dates");
-  dateCounts.value = Object.fromEntries(data.items.map((item) => [item.date, item.count]));
-}
 
 async function fetchCount(extra: Record<string, string>) {
   const p = new URLSearchParams();
@@ -455,7 +462,8 @@ async function loadList() {
     if (filters.owner) p.set("owner", filters.owner);
     if (filters.priority) p.set("priority", filters.priority);
     if (filters.overdue) p.set("overdue", "true");
-    if (filters.uatDates.length) p.set("uatDates", filters.uatDates.join(","));
+    if (filters.uatFrom) p.set("uatFrom", filters.uatFrom);
+    if (filters.uatTo) p.set("uatTo", filters.uatTo);
     p.set("page", String(page.value));
     p.set("size", String(size.value));
     p.set("sort", sort.value);
@@ -475,7 +483,7 @@ async function doSync() {
   try {
     const r = await api<any>("/api/sync", { method: "POST" });
     ElMessage.success(`同步完成：${r.fetched} 条 / ${r.seconds}s`);
-    await Promise.all([loadMeta(), loadList(), loadStats(), loadSync(), loadDateCounts(), loadScopedStats()]);
+    await Promise.all([loadMeta(), loadList(), loadStats(), loadSync(), loadScopedStats()]);
   } catch (e: any) {
     ElMessage.error(e.message);
   } finally {
@@ -546,7 +554,8 @@ function clearAll() {
   filters.owner = "";
   filters.priority = "";
   filters.overdue = false;
-  filters.uatDates = [];
+  filters.uatFrom = "";
+  filters.uatTo = "";
   page.value = 1;
   loadScopedStats();
   loadList();
@@ -560,8 +569,24 @@ function hasFilter() {
     filters.owner ||
     filters.priority ||
     filters.overdue ||
-    filters.uatDates.length
+    filters.uatFrom ||
+    filters.uatTo
   );
+}
+
+function disabledStartDate(d: Date) {
+  if (!filters.uatTo) return false;
+  return dateKey(d) > filters.uatTo;
+}
+
+function disabledEndDate(d: Date) {
+  if (!filters.uatFrom) return false;
+  return dateKey(d) < filters.uatFrom;
+}
+
+function onUatRangeChange() {
+  page.value = 1;
+  loadList();
 }
 
 function handleFocusMe() {
@@ -671,7 +696,7 @@ async function saveTask() {
     } else {
       ElMessage.info("没有改动");
     }
-    await Promise.all([loadList(), loadStats(), loadDateCounts(), loadScopedStats()]);
+    await Promise.all([loadList(), loadStats(), loadScopedStats()]);
   } catch (e: any) {
     if (e !== "cancel") ElMessage.error(e.message ?? String(e));
   } finally {
@@ -759,7 +784,7 @@ async function createTask() {
       ownerFrontend: "",
       ownerTest: "",
     });
-    await Promise.all([loadList(), loadStats(), loadMeta(), loadDateCounts(), loadScopedStats()]);
+    await Promise.all([loadList(), loadStats(), loadMeta(), loadScopedStats()]);
   } catch (e: any) {
     ElMessage.error(e.message);
   } finally {
@@ -779,7 +804,7 @@ async function bootstrapData(openId: string | null) {
   syncSavedMyOwnerFromStorage();
   await loadSync();
   if (!sync.value.count) await doSync();
-  await Promise.all([loadMeta(), loadStats(), loadDateCounts()]);
+  await Promise.all([loadMeta(), loadStats()]);
   if (!filters.owner && resolvedMyOwner.value) {
     filters.owner = resolvedMyOwner.value;
   }
@@ -828,6 +853,10 @@ async function submitLogin(payload: { username: string; password: string }) {
     activeView.value = "tasks";
     syncRoutePath("tasks");
     filters.owner = "";
+    filters.status = [...DEFAULT_STATUS_FILTERS];
+    const uatRange = defaultUatRange();
+    filters.uatFrom = uatRange.uatFrom;
+    filters.uatTo = uatRange.uatTo;
     scopedStats.value = null;
     const sp = new URLSearchParams(location.search);
     await bootstrapData(sp.get("open"));
@@ -1155,11 +1184,32 @@ onBeforeUnmount(() => {
               </template>
             </el-input>
 
-            <UatDateSelect
-              v-model="filters.uatDates"
-              :counts="dateCounts"
-              @change="page = 1; loadList()"
-            />
+            <div class="uat-range">
+              <span class="uat-range-label">计划UAT</span>
+              <el-date-picker
+                v-model="filters.uatFrom"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="起始日期"
+                :disabled-date="disabledStartDate"
+                :editable="false"
+                clearable
+                class="uat-date-input"
+                @change="onUatRangeChange"
+              />
+              <span class="uat-range-sep">至</span>
+              <el-date-picker
+                v-model="filters.uatTo"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="结束日期"
+                :disabled-date="disabledEndDate"
+                :editable="false"
+                clearable
+                class="uat-date-input"
+                @change="onUatRangeChange"
+              />
+            </div>
 
             <button
               type="button"
