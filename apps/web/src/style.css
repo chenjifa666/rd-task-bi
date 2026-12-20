@@ -1382,6 +1382,62 @@ body {
   display: flex;
   justify-content: flex-start;
 }
+.wps-id-ok { color: var(--success); font-weight: 500; }
+.wps-id-wait { color: var(--warn); font-weight: 500; }
+
+/* ===== 多用户管理页与新建双列排版 ===== */
+.users-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.users-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.users-tbl th,
+.users-tbl td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border-soft);
+  font-size: 13px;
+}
+.users-tbl th {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom: 2px solid #cbd5e1;
+}
+.users-tbl td:last-child,
+.users-tbl th:last-child {
+  border-right: none;
+}
+.member-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 0;
+}
+.row-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.create-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.create-grid-2 .field {
+  grid-template-columns: 60px 1fr;
+}
 .identity-list {
   display: flex;
   flex-direction: column;

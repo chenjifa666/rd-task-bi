@@ -168,10 +168,13 @@ export class SyncService {
     try {
       const records = await this.kdocs.listRecords(200, ENV.kdocsSheet);
       let attMap: Record<string, AttachmentRef[]> = {};
+      let contactMap: Record<string, string> = {};
       try {
-        attMap = await this.kdocs.listAttachments(ENV.kdocsSheet);
+        const meta = await this.kdocs.listOriginalMeta(ENV.kdocsSheet);
+        attMap = meta.attachments;
+        contactMap = meta.contacts;
       } catch (e) {
-        this.logger.warn(`附件元数据拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
+        this.logger.warn(`原始元数据拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
       }
 
       const items = records.map((r) => ({
@@ -185,6 +188,14 @@ export class SyncService {
         actor: "system:sync",
         source: "sync",
       });
+
+      for (const [name, wpsUserId] of Object.entries(contactMap)) {
+        await this.prisma.person.upsert({
+          where: { name },
+          create: { name, wpsUserId },
+          update: { wpsUserId },
+        });
+      }
       const seconds = Number(((Date.now() - started) / 1000).toFixed(1));
       const finishedAt = new Date();
       await this.prisma.wpsSyncRun.update({

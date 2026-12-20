@@ -153,8 +153,34 @@ export class KdocsService implements KdocsAdapter {
   }
 
   async listAttachments(sheetId = ENV.kdocsSheet): Promise<Record<string, AttachmentRef[]>> {
+    const { attachments } = await this.listOriginalMeta(sheetId);
+    return attachments;
+  }
+
+  /** 拉取原始列结构，一次遍历同时采集附件 uploadId 与人员 wpsUserId */
+  async listOriginalMeta(sheetId = ENV.kdocsSheet): Promise<{
+    attachments: Record<string, AttachmentRef[]>;
+    contacts: Record<string, string>;
+  }> {
     const fileId = this.requireFileId();
-    const out: Record<string, AttachmentRef[]> = {};
+    const attachments: Record<string, AttachmentRef[]> = {};
+    const contacts: Record<string, string> = {};
+    const contactCols = ["产品负责人", "后端负责人", "前端负责人", "测试人员"];
+
+    const collectContact = (val: unknown) => {
+      if (!val) return;
+      if (Array.isArray(val)) {
+        for (const item of val) collectContact(item);
+        return;
+      }
+      if (typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const id = String(obj.id ?? "").trim();
+        const name = String(obj.nickName ?? obj.name ?? "").trim();
+        if (id && name) contacts[name] = id;
+      }
+    };
+
     let offset = "";
     for (let page = 0; page < 60; page++) {
       const data = await this.enqueue(() =>
@@ -169,7 +195,10 @@ export class KdocsService implements KdocsAdapter {
       );
       const det = data?.detail ?? {};
       for (const rec of det.records ?? []) {
-        const raw = (rec.fields ?? {})["附件"];
+        const fields = rec.fields ?? {};
+        for (const col of contactCols) collectContact(fields[col]);
+
+        const raw = fields["附件"];
         const arr = Array.isArray(raw) ? raw : [];
         const files = arr
           .map((a: any) => ({
@@ -179,13 +208,13 @@ export class KdocsService implements KdocsAdapter {
             uploadId: String(a?.uploadId ?? ""),
           }))
           .filter((a) => a.uploadId);
-        if (files.length) out[rec.id] = files;
+        if (files.length) attachments[rec.id] = files;
       }
       offset = det.offset ?? "";
       if (!offset || !(det.records ?? []).length) break;
       await new Promise((r) => setTimeout(r, 200));
     }
-    return out;
+    return { attachments, contacts };
   }
 
   async attachmentUrl(uploadId: string): Promise<string> {

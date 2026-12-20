@@ -1,5 +1,5 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from "@nestjs/common";
-import type { UserRole } from "@prisma/client";
+import type { OwnerRole, UserRole } from "@prisma/client";
 
 export const IS_PUBLIC_KEY = "isPublic";
 export const ROLES_KEY = "roles";
@@ -14,6 +14,7 @@ export interface AuthUser {
   role: UserRole;
   wpsOwnerName: string | null;
   wpsAccount: string | null;
+  defaultOwnerRole: OwnerRole | null;
   companyIds: number[];
   companyNames: string[];
 }

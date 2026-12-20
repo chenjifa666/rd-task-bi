@@ -48,7 +48,6 @@ export class TasksController {
   }
 
   @Patch("tasks/:id")
-  @Roles("ADMIN", "PM", "DEV")
   patch(
     @Param("id") id: string,
     @Body() body: unknown,
@@ -58,13 +57,11 @@ export class TasksController {
   }
 
   @Post("tasks")
-  @Roles("ADMIN", "PM")
   create(@Body() body: unknown, @CurrentUser() user?: AuthUser) {
     return this.tasksService.createTask(body, user);
   }
 
   @Delete("tasks/:id")
-  @Roles("ADMIN", "PM")
   suspend(@Param("id") id: string, @CurrentUser() user?: AuthUser) {
     return this.tasksService.suspendTask(id, user);
   }

@@ -1,4 +1,17 @@
-import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Query, Res } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { AuthUser, CurrentUser, Public, Roles } from "../common/auth.decorators";
 import { ENV } from "../config/env";
@@ -71,5 +84,46 @@ export class AuthController {
       page: Number(page) || 1,
       size: Number(size) || 50,
     });
+  }
+
+  @Get("admin/users")
+  @Roles("ADMIN")
+  listUsers() {
+    return this.authService.listUsers();
+  }
+
+  @Post("admin/users")
+  @Roles("ADMIN")
+  createUser(@Body() body: unknown) {
+    return this.authService.createUserByAdmin(body);
+  }
+
+  @Patch("admin/users/:id")
+  @Roles("ADMIN")
+  updateUser(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() body: unknown,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.updateUserByAdmin(id, body, user?.id ?? 0);
+  }
+
+  @Post("admin/users/:id/reset-password")
+  @Roles("ADMIN")
+  @HttpCode(200)
+  resetUserPassword(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.authService.resetPasswordByAdmin(id, body);
+  }
+
+  @Delete("admin/users/:id")
+  @Roles("ADMIN")
+  deleteUser(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.deleteUserByAdmin(id, user?.id ?? 0);
   }
 }

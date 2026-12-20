@@ -34,6 +34,9 @@ export const PatchTaskBodySchema = z.object({
 
 export type PatchTaskBodyDto = z.infer<typeof PatchTaskBodySchema>;
 
+export const OwnerRoleSchema = z.enum(["PRODUCT", "BACKEND", "FRONTEND", "TEST"]);
+export type OwnerRoleDto = z.infer<typeof OwnerRoleSchema>;
+
 export const CreateTaskBodySchema = z.object({
   company: z.string().trim().min(1, "company 必填"),
   feature: z.string().trim().min(1, "feature 必填"),
@@ -43,6 +46,12 @@ export const CreateTaskBodySchema = z.object({
   module: z.string().trim().optional(),
   description: z.string().optional(),
   uatPlan: z.string().optional(),
+  openedAt: z.string().optional(),
+  ownerProduct: z.string().trim().optional(),
+  ownerBackend: z.string().trim().optional(),
+  ownerFrontend: z.string().trim().optional(),
+  ownerTest: z.string().trim().optional(),
+  reporter: z.string().trim().optional(),
 });
 
 export type CreateTaskBodyDto = z.infer<typeof CreateTaskBodySchema>;
@@ -58,6 +67,7 @@ export const UpdateProfileBodySchema = z.object({
   displayName: z.string().trim().min(1, "显示名称不能为空").max(64).optional(),
   wpsOwnerName: z.string().trim().max(64).nullable().optional(),
   wpsAccount: z.string().trim().max(128).nullable().optional(),
+  defaultOwnerRole: OwnerRoleSchema.nullable().optional(),
 });
 
 export type UpdateProfileBodyDto = z.infer<typeof UpdateProfileBodySchema>;
@@ -68,3 +78,37 @@ export const ChangePasswordBodySchema = z.object({
 });
 
 export type ChangePasswordBodyDto = z.infer<typeof ChangePasswordBodySchema>;
+
+export const AdminCreateUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(2, "账号至少 2 位")
+    .max(64)
+    .regex(/^[a-zA-Z0-9._-]+$/, "账号仅支持字母、数字及 . _ -"),
+  displayName: z.string().trim().min(1, "姓名不能为空").max(64),
+  password: z.string().min(6, "初始密码至少 6 位").max(128),
+  isAdmin: z.boolean().default(false),
+  wpsOwnerName: z.string().trim().max(64).nullable().optional(),
+  wpsAccount: z.string().trim().max(128).nullable().optional(),
+  defaultOwnerRole: OwnerRoleSchema.nullable().optional(),
+});
+
+export type AdminCreateUserDto = z.infer<typeof AdminCreateUserSchema>;
+
+export const AdminUpdateUserSchema = z.object({
+  displayName: z.string().trim().min(1, "姓名不能为空").max(64).optional(),
+  isAdmin: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+  wpsOwnerName: z.string().trim().max(64).nullable().optional(),
+  wpsAccount: z.string().trim().max(128).nullable().optional(),
+  defaultOwnerRole: OwnerRoleSchema.nullable().optional(),
+});
+
+export type AdminUpdateUserDto = z.infer<typeof AdminUpdateUserSchema>;
+
+export const AdminResetPasswordSchema = z.object({
+  newPassword: z.string().min(6, "新密码长度不能少于 6 位").max(128),
+});
+
+export type AdminResetPasswordDto = z.infer<typeof AdminResetPasswordSchema>;

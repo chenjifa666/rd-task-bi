@@ -135,8 +135,9 @@ model Module {
 }
 
 model Person {
-  id   Int    @id @default(autoincrement())
-  name String @unique @db.VarChar(64)
+  id        Int     @id @default(autoincrement())
+  name      String  @unique @db.VarChar(64)
+  wpsUserId String? @map("wps_user_id") @db.VarChar(64)
 
   tasks TaskOwner[]
 
@@ -267,14 +268,15 @@ model Attachment {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique @db.VarChar(64)
-  displayName  String   @map("display_name") @db.VarChar(64)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
-  role         UserRole @default(DEV)
-  wpsOwnerName String?  @map("wps_owner_name") @db.VarChar(64)
-  wpsAccount   String?  @map("wps_account") @db.VarChar(128)
-  isActive     Boolean  @default(true) @map("is_active")
+  id               Int        @id @default(autoincrement())
+  username         String     @unique @db.VarChar(64)
+  displayName      String     @map("display_name") @db.VarChar(64)
+  passwordHash     String     @map("password_hash") @db.VarChar(255)
+  role             UserRole   @default(DEV)
+  wpsOwnerName     String?    @map("wps_owner_name") @db.VarChar(64)
+  wpsAccount       String?    @map("wps_account") @db.VarChar(128)
+  defaultOwnerRole OwnerRole? @map("default_owner_role")
+  isActive         Boolean    @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

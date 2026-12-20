@@ -17,6 +17,7 @@ export const FIELD = {
   ownerBackend: "后端负责人",
   ownerFrontend: "前端负责人",
   ownerTest: "测试人员",
+  reporter: "提出人",
   workload: "产品工作量",
   progressText: "产品进度",
   testResult: "测试结果",

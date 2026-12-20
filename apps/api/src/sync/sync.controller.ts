@@ -19,7 +19,6 @@ export class SyncController {
   constructor(@Inject(SyncService) private readonly syncService: SyncService) {}
 
   @Post("sync")
-  @Roles("ADMIN", "PM")
   @HttpCode(200)
   async triggerSync(@Query("async") isAsync?: string) {
     if (isAsync === "true") {

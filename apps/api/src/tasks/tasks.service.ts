@@ -13,6 +13,7 @@ import {
   FIELD,
   isSuspendedStatus,
   PatchTaskBodySchema,
+  splitNames,
   todayIso,
   toWpsField,
   txt,
@@ -170,8 +171,17 @@ export class TasksService {
       }
     }
 
+    const dbPeople = await this.prisma.person.findMany({
+      select: { name: true, wpsUserId: true },
+    });
+    const wpsUserIdMap = new Map(dbPeople.map((p) => [p.name, p.wpsUserId]));
+
     const people = [...peopleMap.entries()]
-      .map(([name, counts]) => ({ name, ...counts }))
+      .map(([name, counts]) => ({
+        name,
+        ...counts,
+        wpsUserId: wpsUserIdMap.get(name) ?? null,
+      }))
       .sort((a, b) => b.total - a.total);
 
     return {
@@ -491,6 +501,22 @@ export class TasksService {
     return { changed: true, diff, task: updated };
   }
 
+  private async resolveWpsContacts(rawNames?: string) {
+    const names = splitNames(rawNames ?? "");
+    if (!names.length) return [];
+    const rows = await this.prisma.person.findMany({
+      where: { name: { in: names } },
+      select: { name: true, wpsUserId: true },
+    });
+    const idByName = new Map(rows.map((r) => [r.name, r.wpsUserId]));
+    return names
+      .map((name) => {
+        const wpsUserId = idByName.get(name);
+        return wpsUserId ? { id: wpsUserId, nickName: name } : null;
+      })
+      .filter((x): x is { id: string; nickName: string } => Boolean(x));
+  }
+
   async createTask(rawBody: unknown, user?: AuthUser) {
     const parsed = CreateTaskBodySchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -505,10 +531,37 @@ export class TasksService {
       [FIELD.status]: txt(b.status) || "待评审",
       [FIELD.type]: txt(b.type) || "需求",
       [FIELD.priority]: txt(b.priority) || "P2",
+      [FIELD.openedAt]: toWpsField("openedAt", txt(b.openedAt) || todayIso()),
     };
     if (txt(b.module)) fields[FIELD.module] = txt(b.module);
     if (txt(b.description)) fields[FIELD.description] = txt(b.description);
     if (txt(b.uatPlan)) fields[FIELD.uatPlan] = toWpsField("uatPlan", b.uatPlan);
+
+    const reporter =
+      txt(b.reporter) ||
+      user?.wpsOwnerName ||
+      (user && user.id > 0 ? user.displayName : "");
+    if (reporter) fields[FIELD.reporter] = reporter;
+
+    const warnings: string[] = [];
+    const assignContact = async (
+      rawName: string | undefined,
+      fieldName: string,
+      multi: boolean,
+    ) => {
+      if (!txt(rawName)) return;
+      const contacts = await this.resolveWpsContacts(rawName);
+      if (!contacts.length) {
+        warnings.push(`${fieldName}「${rawName}」暂无 WPS ID 映射，暂未写入 WPS Contact 列`);
+        return;
+      }
+      fields[fieldName] = multi ? contacts : contacts[0];
+    };
+
+    await assignContact(b.ownerProduct, FIELD.ownerProduct, false);
+    await assignContact(b.ownerBackend, FIELD.ownerBackend, true);
+    await assignContact(b.ownerFrontend, FIELD.ownerFrontend, true);
+    await assignContact(b.ownerTest, FIELD.ownerTest, true);
 
     let res: any;
     try {
@@ -519,13 +572,17 @@ export class TasksService {
       );
     }
 
-    const createdIdFromRes: string | undefined =
-      res?.detail?.records?.[0]?.id ?? res?.detail?.id;
-
-    const all = await this.kdocs.listRecords();
-    const createdWps =
-      (createdIdFromRes ? all.find((r) => r.id === createdIdFromRes) : undefined) ??
-      all[all.length - 1];
+    const directRec = res?.detail?.records?.[0];
+    let createdWps: { id: string; fields: Record<string, unknown> } | undefined;
+    if (directRec?.id && directRec?.fields) {
+      createdWps = { id: String(directRec.id), fields: directRec.fields };
+    } else {
+      const createdIdFromRes: string | undefined = directRec?.id ?? res?.detail?.id;
+      const all = await this.kdocs.listRecords();
+      createdWps =
+        (createdIdFromRes ? all.find((r) => r.id === createdIdFromRes) : undefined) ??
+        all[all.length - 1];
+    }
 
     const actor = user?.username || "api:anonymous";
     let recordDto: any = null;
@@ -538,6 +595,7 @@ export class TasksService {
       created: true,
       id: createdWps?.id ?? null,
       record: recordDto,
+      warnings,
       raw: res,
     };
   }

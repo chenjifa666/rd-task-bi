@@ -53,6 +53,7 @@ export class AuthGuard implements CanActivate {
             role: dbUser.role,
             wpsOwnerName: dbUser.wpsOwnerName,
             wpsAccount: dbUser.wpsAccount,
+            defaultOwnerRole: dbUser.defaultOwnerRole,
             companyIds: dbUser.companies.map((c) => c.companyId),
             companyNames: dbUser.companies.map((c) => c.company.name),
           };
@@ -71,6 +72,7 @@ export class AuthGuard implements CanActivate {
           role: "ADMIN",
           wpsOwnerName: null,
           wpsAccount: null,
+          defaultOwnerRole: null,
           companyIds: [],
           companyNames: [],
         };

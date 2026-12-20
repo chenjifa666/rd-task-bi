@@ -10,12 +10,13 @@ export interface ProfileUser {
   role: string;
   wpsOwnerName?: string | null;
   wpsAccount?: string | null;
+  defaultOwnerRole?: "PRODUCT" | "BACKEND" | "FRONTEND" | "TEST" | null;
   companyNames?: string[];
 }
 
 const props = defineProps<{
   user: ProfileUser | null;
-  people: Array<{ name: string; total: number }>;
+  people: Array<{ name: string; total: number; wpsUserId?: string | null }>;
 }>();
 
 const emit = defineEmits<{
@@ -26,23 +27,26 @@ const emit = defineEmits<{
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "管理员",
-  PM: "产品经理",
-  DEV: "研发人员",
-  VIEWER: "只读成员",
+  PM: "管理员",
+  DEV: "普通成员",
+  VIEWER: "普通成员",
 };
 
 const isAnonymous = computed(() => !props.user || props.user.id === 0);
 const roleLabel = computed(() => ROLE_LABELS[props.user?.role ?? ""] ?? props.user?.role ?? "—");
-const companyText = computed(() =>
-  props.user?.companyNames?.length ? props.user.companyNames.join("、") : "全部公司",
-);
 
 const profileForm = reactive({
   displayName: "",
   wpsOwnerName: "",
   wpsAccount: "",
+  defaultOwnerRole: "" as "" | "PRODUCT" | "BACKEND" | "FRONTEND" | "TEST",
 });
 const savingProfile = ref(false);
+
+const matchedWpsUserId = computed(() => {
+  if (!profileForm.wpsOwnerName) return "";
+  return props.people.find((p) => p.name === profileForm.wpsOwnerName)?.wpsUserId || "";
+});
 
 const pwdForm = reactive({
   oldPassword: "",
@@ -57,6 +61,7 @@ watch(
     profileForm.displayName = u?.displayName ?? "";
     profileForm.wpsOwnerName = u?.wpsOwnerName ?? "";
     profileForm.wpsAccount = u?.wpsAccount ?? "";
+    profileForm.defaultOwnerRole = u?.defaultOwnerRole ?? "";
   },
   { immediate: true },
 );
@@ -80,6 +85,7 @@ async function saveProfile() {
         displayName: profileForm.displayName.trim(),
         wpsOwnerName: profileForm.wpsOwnerName.trim() || null,
         wpsAccount: profileForm.wpsAccount.trim() || null,
+        defaultOwnerRole: profileForm.defaultOwnerRole || null,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -170,10 +176,6 @@ async function savePassword() {
                 <span class="role-badge">{{ roleLabel }}</span>
               </span>
             </div>
-            <div class="profile-row">
-              <span class="pk">可见公司</span>
-              <span class="pv">{{ companyText }}</span>
-            </div>
 
             <div class="profile-divider" />
 
@@ -208,8 +210,30 @@ async function savePassword() {
                 />
               </el-select>
               <p class="pf-hint">
-                绑定后，每次登录工作台将自动选中该处理人并默认展示你的任务。
+                绑定后，每次登录将自动选中该处理人，并在新建任务时自动归属到你的 WPS 个人视图。
+                <span v-if="matchedWpsUserId" class="wps-id-ok">
+                  （已匹配 WPS ID: {{ matchedWpsUserId }}）
+                </span>
+                <span v-else-if="profileForm.wpsOwnerName" class="wps-id-wait">
+                  （暂未采集到 WPS ID，点击顶栏「同步 WPS」一次即可自动匹配）
+                </span>
               </p>
+            </div>
+
+            <div class="profile-form-item">
+              <label class="pf-label">新建任务默认岗位</label>
+              <el-select
+                v-model="profileForm.defaultOwnerRole"
+                clearable
+                placeholder="不指定时按历史任务最多的岗位自动填充"
+                style="width: 100%"
+                :disabled="isAnonymous"
+              >
+                <el-option value="PRODUCT" label="产品负责人" />
+                <el-option value="BACKEND" label="后端负责人" />
+                <el-option value="FRONTEND" label="前端负责人" />
+                <el-option value="TEST" label="测试人员" />
+              </el-select>
             </div>
 
             <div class="profile-form-item">

@@ -1,13 +1,18 @@
 import crypto from "node:crypto";
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import type { UserRole } from "@prisma/client";
+import type { OwnerRole, UserRole } from "@prisma/client";
 import {
+  AdminCreateUserSchema,
+  AdminResetPasswordSchema,
+  AdminUpdateUserSchema,
   ChangePasswordBodySchema,
   LoginBodySchema,
   UpdateProfileBodySchema,
@@ -45,6 +50,7 @@ export class AuthService {
     role: UserRole;
     wpsOwnerName: string | null;
     wpsAccount: string | null;
+    defaultOwnerRole: OwnerRole | null;
     companies: Array<{ companyId: number; company: { name: string } }>;
   }): AuthUser {
     return {
@@ -54,8 +60,36 @@ export class AuthService {
       role: dbUser.role,
       wpsOwnerName: dbUser.wpsOwnerName,
       wpsAccount: dbUser.wpsAccount,
+      defaultOwnerRole: dbUser.defaultOwnerRole,
       companyIds: dbUser.companies.map((c) => c.companyId),
       companyNames: dbUser.companies.map((c) => c.company.name),
+    };
+  }
+
+  private toAdminUserDto(u: {
+    id: number;
+    username: string;
+    displayName: string;
+    role: UserRole;
+    wpsOwnerName: string | null;
+    wpsAccount: string | null;
+    defaultOwnerRole: OwnerRole | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }) {
+    return {
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      role: u.role,
+      isAdmin: u.role === "ADMIN",
+      wpsOwnerName: u.wpsOwnerName,
+      wpsAccount: u.wpsAccount,
+      defaultOwnerRole: u.defaultOwnerRole,
+      isActive: u.isActive,
+      createdAt: u.createdAt,
+      updatedAt: u.updatedAt,
     };
   }
 
@@ -102,6 +136,7 @@ export class AuthService {
       displayName?: string;
       wpsOwnerName?: string | null;
       wpsAccount?: string | null;
+      defaultOwnerRole?: OwnerRole | null;
     } = {};
     if (parsed.data.displayName !== undefined) {
       data.displayName = parsed.data.displayName;
@@ -111,6 +146,9 @@ export class AuthService {
     }
     if (parsed.data.wpsAccount !== undefined) {
       data.wpsAccount = parsed.data.wpsAccount || null;
+    }
+    if (parsed.data.defaultOwnerRole !== undefined) {
+      data.defaultOwnerRole = parsed.data.defaultOwnerRole ?? null;
     }
 
     const updated = await this.prisma.user.update({
@@ -145,6 +183,136 @@ export class AuthService {
       data: { passwordHash: hashPassword(parsed.data.newPassword) },
     });
     return { ok: true };
+  }
+
+  async listUsers() {
+    const rows = await this.prisma.user.findMany({
+      orderBy: [{ role: "asc" }, { id: "asc" }],
+    });
+    return { items: rows.map((u) => this.toAdminUserDto(u)) };
+  }
+
+  async createUserByAdmin(rawBody: unknown) {
+    const parsed = AdminCreateUserSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const d = parsed.data;
+    const exists = await this.prisma.user.findUnique({
+      where: { username: d.username },
+      select: { id: true },
+    });
+    if (exists) {
+      throw new ConflictException(`账号「${d.username}」已存在`);
+    }
+
+    const created = await this.prisma.user.create({
+      data: {
+        username: d.username,
+        displayName: d.displayName,
+        passwordHash: hashPassword(d.password),
+        role: d.isAdmin ? "ADMIN" : "DEV",
+        wpsOwnerName: d.wpsOwnerName || null,
+        wpsAccount: d.wpsAccount || null,
+        defaultOwnerRole: d.defaultOwnerRole ?? null,
+        isActive: true,
+      },
+    });
+    return { user: this.toAdminUserDto(created) };
+  }
+
+  async updateUserByAdmin(
+    targetId: number,
+    rawBody: unknown,
+    operatorId: number,
+  ) {
+    const parsed = AdminUpdateUserSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetId },
+    });
+    if (!existing) throw new NotFoundException("用户不存在");
+
+    const d = parsed.data;
+    if (operatorId > 0 && targetId === operatorId) {
+      if (d.isActive === false) {
+        throw new BadRequestException("不能停用当前正在登录的管理员账号");
+      }
+      if (d.isAdmin === false) {
+        throw new BadRequestException("不能取消当前正在登录账号的管理员权限");
+      }
+    }
+
+    if (
+      existing.role === "ADMIN" &&
+      (d.isAdmin === false || d.isActive === false)
+    ) {
+      const otherAdmins = await this.prisma.user.count({
+        where: { role: "ADMIN", isActive: true, id: { not: targetId } },
+      });
+      if (otherAdmins === 0) {
+        throw new BadRequestException("系统至少需要保留一个启用的管理员账号");
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: targetId },
+      data: {
+        ...(d.displayName !== undefined ? { displayName: d.displayName } : {}),
+        ...(d.isAdmin !== undefined ? { role: d.isAdmin ? "ADMIN" : "DEV" } : {}),
+        ...(d.isActive !== undefined ? { isActive: d.isActive } : {}),
+        ...(d.wpsOwnerName !== undefined ? { wpsOwnerName: d.wpsOwnerName || null } : {}),
+        ...(d.wpsAccount !== undefined ? { wpsAccount: d.wpsAccount || null } : {}),
+        ...(d.defaultOwnerRole !== undefined ? { defaultOwnerRole: d.defaultOwnerRole ?? null } : {}),
+      },
+    });
+    return { user: this.toAdminUserDto(updated) };
+  }
+
+  async resetPasswordByAdmin(targetId: number, rawBody: unknown) {
+    const parsed = AdminResetPasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException("用户不存在");
+
+    await this.prisma.user.update({
+      where: { id: targetId },
+      data: { passwordHash: hashPassword(parsed.data.newPassword) },
+    });
+    return { ok: true };
+  }
+
+  async deleteUserByAdmin(targetId: number, operatorId: number) {
+    if (operatorId > 0 && targetId === operatorId) {
+      throw new BadRequestException("不能删除当前正在登录的管理员账号");
+    }
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetId },
+    });
+    if (!existing) throw new NotFoundException("用户不存在");
+    if (existing.role === "ADMIN") {
+      const otherAdmins = await this.prisma.user.count({
+        where: { role: "ADMIN", isActive: true, id: { not: targetId } },
+      });
+      if (otherAdmins === 0) {
+        throw new BadRequestException("不能删除最后一个管理员账号");
+      }
+    }
+    await this.prisma.user.delete({ where: { id: targetId } });
+    return { ok: true, deletedId: targetId };
   }
 
   async ensureUser(

@@ -14,12 +14,14 @@ import {
   Plus,
   Refresh,
   Search,
+  Setting,
   SwitchButton,
   User,
 } from "@element-plus/icons-vue";
 import UatDateSelect from "./components/UatDateSelect.vue";
 import LoginView from "./components/LoginView.vue";
 import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
+import UsersView from "./components/UsersView.vue";
 
 interface Attachment {
   name: string;
@@ -63,6 +65,7 @@ interface Person {
   frontend: number;
   test: number;
   total: number;
+  wpsUserId?: string | null;
 }
 
 interface Meta {
@@ -170,7 +173,7 @@ const authUser = ref<ProfileUser | null>(null);
 const authRequired = ref(false);
 const authChecked = ref(false);
 const showLoginPage = ref(false);
-const activeView = ref<"tasks" | "profile">("tasks");
+const activeView = ref<"tasks" | "profile" | "users">("tasks");
 const loginLoading = ref(false);
 const loginError = ref("");
 
@@ -242,6 +245,7 @@ const form = reactive<Record<string, any>>({});
 const saving = ref(false);
 
 const createOpen = ref(false);
+const creating = ref(false);
 const createForm = reactive<any>({
   company: "",
   feature: "",
@@ -251,6 +255,10 @@ const createForm = reactive<any>({
   priority: "P2",
   uatPlan: "",
   description: "",
+  ownerProduct: "",
+  ownerBackend: "",
+  ownerFrontend: "",
+  ownerTest: "",
 });
 
 const isDoneStatus = (s: string) => s.startsWith("已发布");
@@ -567,7 +575,7 @@ function handleFocusMe() {
   loadList();
 }
 
-function syncRoutePath(target: "tasks" | "profile" | "login") {
+function syncRoutePath(target: "tasks" | "profile" | "users" | "login") {
   if (typeof window === "undefined") return;
   const current = window.location.pathname;
   const search = target === "tasks" ? window.location.search : "";
@@ -580,6 +588,11 @@ function syncRoutePath(target: "tasks" | "profile" | "login") {
 function openProfileView() {
   activeView.value = "profile";
   syncRoutePath("profile");
+}
+
+function openUsersView() {
+  activeView.value = "users";
+  syncRoutePath("users");
 }
 
 function backToTasksView() {
@@ -603,6 +616,8 @@ function onProfileUpdated(updated: ProfileUser) {
 function handleUserMenu(cmd: string) {
   if (cmd === "profile") {
     openProfileView();
+  } else if (cmd === "users") {
+    openUsersView();
   } else if (cmd === "logout") {
     doLogout();
   }
@@ -681,20 +696,74 @@ async function suspendTask() {
   }
 }
 
+function inferDefaultOwnerRole(name: string): "PRODUCT" | "BACKEND" | "FRONTEND" | "TEST" {
+  const explicit = authUser.value?.defaultOwnerRole;
+  if (explicit) return explicit;
+  const p = meta.value.people.find((x) => x.name === name);
+  if (!p) return "PRODUCT";
+  const pairs: Array<["PRODUCT" | "BACKEND" | "FRONTEND" | "TEST", number]> = [
+    ["PRODUCT", p.product],
+    ["BACKEND", p.backend],
+    ["FRONTEND", p.frontend],
+    ["TEST", p.test],
+  ];
+  pairs.sort((a, b) => b[1] - a[1]);
+  return pairs[0][1] > 0 ? pairs[0][0] : "PRODUCT";
+}
+
+function openCreateDialog() {
+  Object.assign(createForm, {
+    feature: "",
+    description: "",
+    uatPlan: "",
+    ownerProduct: "",
+    ownerBackend: "",
+    ownerFrontend: "",
+    ownerTest: "",
+  });
+  if (!createForm.company && filters.company) {
+    createForm.company = filters.company;
+  }
+  const me = resolvedMyOwner.value;
+  if (me) {
+    const role = inferDefaultOwnerRole(me);
+    if (role === "PRODUCT") createForm.ownerProduct = me;
+    else if (role === "BACKEND") createForm.ownerBackend = me;
+    else if (role === "FRONTEND") createForm.ownerFrontend = me;
+    else if (role === "TEST") createForm.ownerTest = me;
+  }
+  createOpen.value = true;
+}
+
 async function createTask() {
   if (!createForm.company || !createForm.feature) return ElMessage.warning("公司、功能必填");
+  creating.value = true;
   try {
     const r = await api<any>("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(createForm),
     });
-    ElMessage.success(`已新建（记录 ${r.id}）`);
+    if (r.warnings?.length) {
+      ElMessage.warning(`已新建（记录 ${r.id}），注意：${r.warnings.join("；")}`);
+    } else {
+      ElMessage.success(`已新建并同步到 WPS（记录 ${r.id}）`);
+    }
     createOpen.value = false;
-    Object.assign(createForm, { feature: "", description: "", uatPlan: "" });
+    Object.assign(createForm, {
+      feature: "",
+      description: "",
+      uatPlan: "",
+      ownerProduct: "",
+      ownerBackend: "",
+      ownerFrontend: "",
+      ownerTest: "",
+    });
     await Promise.all([loadList(), loadStats(), loadMeta(), loadDateCounts(), loadScopedStats()]);
   } catch (e: any) {
     ElMessage.error(e.message);
+  } finally {
+    creating.value = false;
   }
 }
 
@@ -809,6 +878,8 @@ async function initSession(openId: string | null) {
   authChecked.value = true;
   if (initialPath === "/profile") {
     activeView.value = "profile";
+  } else if (initialPath === "/users" && authUser.value?.role === "ADMIN") {
+    activeView.value = "users";
   } else {
     activeView.value = "tasks";
     syncRoutePath("tasks");
@@ -890,6 +961,13 @@ onBeforeUnmount(() => {
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="profile" :icon="User">个人信息</el-dropdown-item>
+            <el-dropdown-item
+              v-if="authUser?.role === 'ADMIN'"
+              command="users"
+              :icon="Setting"
+            >
+              用户管理
+            </el-dropdown-item>
             <el-dropdown-item command="logout" :icon="SwitchButton" divided>
               {{ authRequired || (authUser && authUser.id > 0) ? "退出登录" : "登录账号" }}
             </el-dropdown-item>
@@ -905,6 +983,13 @@ onBeforeUnmount(() => {
       @back="backToTasksView"
       @updated="onProfileUpdated"
       @go-login="doLogout"
+    />
+
+    <UsersView
+      v-else-if="activeView === 'users'"
+      :current-user-id="authUser?.id ?? 0"
+      :people="meta.people"
+      @back="backToTasksView"
     />
 
     <div v-else class="shell">
@@ -1012,7 +1097,7 @@ onBeforeUnmount(() => {
               type="primary"
               :icon="Plus"
               class="focus-create-btn"
-              @click="createOpen = true"
+              @click="openCreateDialog"
             >
               新建任务
             </el-button>
@@ -1540,7 +1625,7 @@ onBeforeUnmount(() => {
     </el-dialog>
 
     <!-- 新建任务 -->
-    <el-dialog v-model="createOpen" title="新建任务（直接写入 WPS）" width="560px">
+    <el-dialog v-model="createOpen" title="新建任务（直接写入 WPS 并同步个人视图）" width="600px">
       <div class="field">
         <span class="fk">公司</span>
         <el-select v-model="createForm.company" filterable allow-create>
@@ -1557,29 +1642,66 @@ onBeforeUnmount(() => {
           <el-option v-for="m in meta.modules" :key="m" :value="m" :label="m" />
         </el-select>
       </div>
-      <div class="field">
-        <span class="fk">类型</span>
-        <el-select v-model="createForm.type">
-          <el-option v-for="t in meta.types" :key="t" :value="t" :label="t" />
-        </el-select>
+      <div class="create-grid-2">
+        <div class="field">
+          <span class="fk">状态</span>
+          <el-select v-model="createForm.status">
+            <el-option v-for="s in meta.statuses" :key="s" :value="s" :label="s" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">类型</span>
+          <el-select v-model="createForm.type">
+            <el-option v-for="t in meta.types" :key="t" :value="t" :label="t" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">优先级</span>
+          <el-select v-model="createForm.priority">
+            <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">计划UAT</span>
+          <el-input v-model="createForm.uatPlan" placeholder="YYYY-MM-DD" />
+        </div>
       </div>
-      <div class="field">
-        <span class="fk">优先级</span>
-        <el-select v-model="createForm.priority">
-          <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p" />
-        </el-select>
+
+      <div class="dsec" style="margin: 12px 0 8px">绑定 WPS 负责人（自动匹配当前登录人）</div>
+      <div class="create-grid-2">
+        <div class="field">
+          <span class="fk">产品</span>
+          <el-select v-model="createForm.ownerProduct" filterable clearable placeholder="未指派">
+            <el-option v-for="p in meta.people" :key="p.name" :value="p.name" :label="p.name" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">后端</span>
+          <el-select v-model="createForm.ownerBackend" filterable clearable placeholder="未指派">
+            <el-option v-for="p in meta.people" :key="p.name" :value="p.name" :label="p.name" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">前端</span>
+          <el-select v-model="createForm.ownerFrontend" filterable clearable placeholder="未指派">
+            <el-option v-for="p in meta.people" :key="p.name" :value="p.name" :label="p.name" />
+          </el-select>
+        </div>
+        <div class="field">
+          <span class="fk">测试</span>
+          <el-select v-model="createForm.ownerTest" filterable clearable placeholder="未指派">
+            <el-option v-for="p in meta.people" :key="p.name" :value="p.name" :label="p.name" />
+          </el-select>
+        </div>
       </div>
-      <div class="field">
-        <span class="fk">计划UAT</span>
-        <el-input v-model="createForm.uatPlan" placeholder="YYYY-MM-DD" />
-      </div>
+
       <div class="field align-top">
         <span class="fk">描述</span>
         <el-input v-model="createForm.description" type="textarea" :rows="3" />
       </div>
       <template #footer>
         <el-button @click="createOpen = false">取消</el-button>
-        <el-button type="primary" @click="createTask">写入 WPS</el-button>
+        <el-button type="primary" :loading="creating" @click="createTask">写入 WPS</el-button>
       </template>
     </el-dialog>
   </div>
