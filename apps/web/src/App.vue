@@ -134,6 +134,7 @@ const STATUS_ORDER = [
 ];
 
 const MY_OWNER_STORAGE_KEY = "immp_my_owner";
+const OWNER_MENU_HIDDEN_USERS = new Set(["wu"]);
 
 const companyColorMap = reactive<Record<string, string>>({});
 const companyColor = (k: string) =>
@@ -180,6 +181,9 @@ const showLoginPage = ref(false);
 const activeView = ref<"tasks" | "profile" | "users" | "sheets">("tasks");
 const loginLoading = ref(false);
 const loginError = ref("");
+const hideOwnerMenu = computed(() =>
+  OWNER_MENU_HIDDEN_USERS.has((authUser.value?.username ?? "").trim().toLowerCase()),
+);
 
 const meta = ref<Meta>({
   companies: [],
@@ -470,9 +474,13 @@ const focusSubtitle = computed(() => {
     return `已聚焦「${filters.owner}」关联任务 · 下方状态筛选可多选组合`;
   }
   if (filters.company) {
-    return `当前按公司「${filters.company}」查看 · 点击左侧处理人可进一步聚焦个人`;
+    return hideOwnerMenu.value
+      ? `当前按公司「${filters.company}」查看 · 下方状态筛选可多选组合`
+      : `当前按公司「${filters.company}」查看 · 点击左侧处理人可进一步聚焦个人`;
   }
-  return "左侧保留「全部 / 公司 / 处理人」极简视角，点击处理人即可专注个人工作台";
+  return hideOwnerMenu.value
+    ? `左侧保留「全部任务 / 公司 / ${extSheetTitle.value}」视角，可按公司与状态筛选查看`
+    : "左侧保留「全部 / 公司 / 处理人」极简视角，点击处理人即可专注个人工作台";
 });
 
 const fmt = (d: string | null) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : "—");
@@ -1180,7 +1188,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="mgroup">
+        <div v-if="!hideOwnerMenu" class="mgroup">
           <div
             class="mhead"
             :class="{ open: open.owner, active: activeView === 'tasks' && !!filters.owner }"
