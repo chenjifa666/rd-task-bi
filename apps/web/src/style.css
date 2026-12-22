@@ -245,6 +245,33 @@ body {
   color: var(--primary);
 }
 
+.rail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px 6px 16px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.rail-empty.rail-err {
+  color: var(--danger);
+}
+.rail-retry {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 0;
+  cursor: pointer;
+  flex: none;
+}
+.rail-retry:hover {
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
 .mgroup {
   display: flex;
   flex-direction: column;

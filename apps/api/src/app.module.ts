@@ -11,6 +11,7 @@ import { ENV } from "./config/env";
 import { KdocsModule } from "./kdocs/kdocs.module";
 import { McpModule } from "./mcp/mcp.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { ExtSheetsModule } from "./sheets/sheets.module";
 import { StatsModule } from "./stats/stats.module";
 import { SyncModule } from "./sync/sync.module";
 import { TasksModule } from "./tasks/tasks.module";
@@ -27,6 +28,7 @@ import { TasksModule } from "./tasks/tasks.module";
     AttachmentsModule,
     AuthModule,
     McpModule,
+    ExtSheetsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

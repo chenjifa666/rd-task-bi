@@ -13,6 +13,7 @@
 | **双向协同写回** | 新建、编辑、挂起均写回 WPS 多维表格；支持写入前 `dry-run` 预览 `diff`、乐观锁 `rev` 防覆盖、字段级操作审计（`task_changes`）与附件本地缓存 |
 | **多用户与身份绑定** | 独立登录页（JWT + `httpOnly` Cookie），管理员（`ADMIN`）与普通成员（`DEV`）两级权限；个人中心绑定 `WPS 处理人` 与 `默认岗位`，同步时自动采集 `people.wps_user_id`，新建任务自动按真实 WPS Contact 归属本人 |
 | **MCP + Skill 联动** | 基于个人 `API Key`（`api_keys` 表仅存 SHA-256 哈希）提供 `POST /mcp`（Streamable HTTP JSON-RPC 2.0），支持 AI 查重、预览后创建或更新本人 WPS 任务 |
+| **多工作表只读视图** | 左侧可折叠子菜单只读展示外部 WPS 多工作表：使用独立 WPS 凭证同步落库至 MySQL（`ext_sheet_sync_runs` + `ext_sheet_menus` + 独立工作表行表），界面读取本地库毫秒响应，支持合并单元格、列宽自适应与页内查找 |
 
 ---
 
@@ -145,6 +146,12 @@ pnpm dev              # 启动旧版无库桥（:8788）+ 前端（:5180）
 | `JWT_SECRET` | 生产必填 | 开发默认值 | JWT 签名密钥 |
 | `SYNC_ENABLED` | 否 | `false` | 是否开启定时同步（默认 `SYNC_CRON="0 0 9,15 * * *"`） |
 | `DATA_DIR` | 否 | `./data` | 附件缓存等本地数据目录 |
+| `EXT_SHEET_URL` | 否 | 空 | 扩展多工作表的 WPS 在线表格地址（只读，选填） |
+| `EXT_SHEET_TITLE` | 否 | `多工作表只读视图` | 左侧菜单与页面展示标题 |
+| `EXT_SHEET_SUBTITLE` | 否 | 自动文案 | 页面副标题说明 |
+| `EXT_SHEET_KDOCS_TOKEN` | 否 | 空 | 扩展表专用 WPS Token（通过 `KINGSOFT_DOCS_TOKEN` 隔离传入，不冲突主任务表） |
+| `EXT_SHEET_KDOCS_HOME` | 否 | 空 | 扩展表专用密钥链/HOME 目录（Linux 多账号隔离用） |
+| `EXT_SHEET_KDOCS_CLI` | 否 | 回落 `KDOCS_CLI` | 扩展表专用 `kdocs-cli` 可执行路径（可选） |
 | `API_URL` | 否 | `http://127.0.0.1:8789` | Vite 开发代理目标地址（可配在根 `.env.local`） |
 
 ---
@@ -152,7 +159,7 @@ pnpm dev              # 启动旧版无库桥（:8788）+ 前端（:5180）
 ## 相关文档
 
 * **UI 规范**：[docs/specs/01-UI视觉与交互规范.md](docs/specs/01-UI视觉与交互规范.md)
-* **数据库表结构索引**：[docs/db/index.md](docs/db/index.md)（分域：`01-ods-sync-tables.md`、`02-dwd-task-tables.md`、`03-auth-user-tables.md`）
+* **数据库表结构索引**：[docs/db/index.md](docs/db/index.md)（分域：`01-ods-sync-tables.md`、`02-dwd-task-tables.md`、`03-auth-user-tables.md`、`04-ext-sheet-tables.md`）
 * **团队 MCP Skill**：[docs/skills/rd-task-wps/SKILL.md](docs/skills/rd-task-wps/SKILL.md)
 * **待办与交接记录**：[docs/todo/](docs/todo/)
 * **立项与评估资料**：[docs/00-环境可行性核对.md](docs/00-环境可行性核对.md)、[docs/01-技术方案-Vue3-TS全栈.md](docs/01-技术方案-Vue3-TS全栈.md)、[docs/02-方案-无库直连WPS.md](docs/02-方案-无库直连WPS.md)、[docs/03-WPS填报约定.md](docs/03-WPS填报约定.md)、[docs/04-后端数据库化可行性评估.md](docs/04-后端数据库化可行性评估.md)

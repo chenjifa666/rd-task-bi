@@ -40,6 +40,15 @@ export const ENV = {
       : "kdocs-cli"),
   kdocsFileId: process.env.KDOCS_FILE_ID?.trim() || "",
   kdocsSheet: Number(process.env.KDOCS_SHEET || 5),
+  /** 扩展在线工作表（多工作表只读展示，须通过环境变量配置，与主任务表账号隔离） */
+  extSheetUrl: process.env.EXT_SHEET_URL?.trim() || "",
+  extSheetTitle: process.env.EXT_SHEET_TITLE?.trim() || "多工作表只读视图",
+  extSheetSubtitle:
+    process.env.EXT_SHEET_SUBTITLE?.trim() ||
+    "数据源：WPS 在线表格 · 已同步至本地 MySQL 数据库 · 独立凭证只读查看",
+  extSheetKdocsCli: process.env.EXT_SHEET_KDOCS_CLI?.trim() || "",
+  extSheetKdocsToken: process.env.EXT_SHEET_KDOCS_TOKEN?.trim() || "",
+  extSheetKdocsHome: process.env.EXT_SHEET_KDOCS_HOME?.trim() || "",
   syncEnabled: process.env.SYNC_ENABLED === "true",
   syncCron: process.env.SYNC_CRON?.trim() || "0 0 9,15 * * *",
   authRequired: process.env.AUTH_REQUIRED === "true",

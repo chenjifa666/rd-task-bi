@@ -313,3 +313,177 @@ model ApiKey {
   @@index([userId, revokedAt])
   @@map("api_keys")
 }
+
+model ExtSheetMenu {
+  id           Int      @id @default(autoincrement())
+  sheetId      Int      @unique @map("sheet_id")
+  name         String   @db.VarChar(128)
+  tableName    String   @map("table_name") @db.VarChar(64)
+  sheetIndex   Int      @map("sheet_index")
+  rowFrom      Int      @default(0) @map("row_from")
+  colFrom      Int      @default(0) @map("col_from")
+  rowCount     Int      @map("row_count")
+  colCount     Int      @map("col_count")
+  dataRowCount Int      @default(0) @map("data_row_count")
+  syncedAt     DateTime @default(now()) @map("synced_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([sheetIndex])
+  @@map("ext_sheet_menus")
+}
+
+model ExtSheetTab1 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_1")
+}
+
+model ExtSheetTab2 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_2")
+}
+
+model ExtSheetTab3 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_3")
+}
+
+model ExtSheetTab4 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_4")
+}
+
+model ExtSheetTab5 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_5")
+}
+
+model ExtSheetTab6 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_6")
+}
+
+model ExtSheetTab7 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_7")
+}
+
+model ExtSheetTab8 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_8")
+}
+
+model ExtSheetTab9 {
+  id         Int      @id @default(autoincrement())
+  rowNo      Int      @unique @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@map("ext_sheet_tab_9")
+}
+
+model ExtSheetTabExtra {
+  id         Int      @id @default(autoincrement())
+  sheetId    Int      @map("sheet_id")
+  rowNo      Int      @map("row_no")
+  isHeader   Boolean  @default(false) @map("is_header")
+  rowTitle   String   @default("") @map("row_title") @db.VarChar(255)
+  rowText    String   @map("row_text") @db.Text
+  namedJson  Json     @map("named_json")
+  cellsJson  Json     @map("cells_json")
+  mergesJson Json     @map("merges_json")
+  syncedAt   DateTime @default(now()) @map("synced_at")
+
+  @@unique([sheetId, rowNo])
+  @@index([sheetId])
+  @@map("ext_sheet_tab_extra")
+}
+
+model ExtSheetSyncRun {
+  id          Int        @id @default(autoincrement())
+  status      SyncStatus @default(RUNNING)
+  actor       String     @default("manual") @db.VarChar(64)
+  sheetsCount Int        @default(0) @map("sheets_count")
+  error       String?    @db.Text
+  startedAt   DateTime   @default(now()) @map("started_at")
+  finishedAt  DateTime?  @map("finished_at")
+
+  @@index([startedAt])
+  @@map("ext_sheet_sync_runs")
+}

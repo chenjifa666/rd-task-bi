@@ -1,7 +1,14 @@
 import { execFile } from "node:child_process";
+import path from "node:path";
 import { promisify } from "node:util";
 import { Injectable, Logger } from "@nestjs/common";
 import { ENV } from "../config/env";
+
+export interface KdocsExecOpts {
+  cliPath?: string;
+  token?: string;
+  homeDir?: string;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -53,19 +60,33 @@ export class KdocsService implements KdocsAdapter {
     args: Record<string, unknown>,
     timeout = 120_000,
     service = "dbsheet",
+    execOpts?: KdocsExecOpts,
   ): Promise<any> {
     const payload = JSON.stringify(args);
+    const cli = execOpts?.cliPath || ENV.kdocsCli;
+    const childEnv: NodeJS.ProcessEnv = { ...process.env };
+    if (execOpts?.token) {
+      childEnv.KINGSOFT_DOCS_TOKEN = execOpts.token;
+    }
+    if (execOpts?.homeDir) {
+      childEnv.HOME = execOpts.homeDir;
+      childEnv.USERPROFILE = execOpts.homeDir;
+      childEnv.XDG_CONFIG_HOME = path.join(execOpts.homeDir, ".config");
+      childEnv.XDG_DATA_HOME = path.join(execOpts.homeDir, ".local", "share");
+    }
+
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       const started = Date.now();
       try {
         const { stdout } = await execFileAsync(
-          ENV.kdocsCli,
+          cli,
           [service, String(args.command), "--args", payload],
           {
             timeout,
             maxBuffer: 64 * 1024 * 1024,
             windowsHide: process.platform === "win32",
+            env: childEnv,
           },
         );
         const json = JSON.parse(stdout);
@@ -87,6 +108,19 @@ export class KdocsService implements KdocsAdapter {
       }
     }
     throw lastError instanceof Error ? lastError : new Error("kdocs 调用失败");
+  }
+
+  /**
+   * 通用入口：复用串行队列与 429 退避，供 sheet / drive 等非多维表格服务调用。
+   * 支持通过 execOpts 传入独立的 CLI 路径、Token 或 HOME 密钥链目录，避免与主任务表账号冲突。
+   */
+  async invokeService(
+    service: string,
+    args: Record<string, unknown>,
+    timeout = 120_000,
+    execOpts?: KdocsExecOpts,
+  ): Promise<any> {
+    return this.enqueue(() => this.call(args, timeout, service, execOpts));
   }
 
   async listRecords(pageSize = 200, sheetId = ENV.kdocsSheet): Promise<WpsRecord[]> {

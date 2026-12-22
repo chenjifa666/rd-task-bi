@@ -7,6 +7,7 @@ import {
   CaretTop,
   Close,
   DCaret,
+  Document,
   Filter,
   Grid,
   OfficeBuilding,
@@ -20,6 +21,7 @@ import {
 } from "@element-plus/icons-vue";
 import LoginView from "./components/LoginView.vue";
 import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
+import SheetGridView, { type ExtSheetMeta } from "./components/SheetGridView.vue";
 import UsersView from "./components/UsersView.vue";
 
 interface Attachment {
@@ -175,7 +177,7 @@ const authUser = ref<ProfileUser | null>(null);
 const authRequired = ref(false);
 const authChecked = ref(false);
 const showLoginPage = ref(false);
-const activeView = ref<"tasks" | "profile" | "users">("tasks");
+const activeView = ref<"tasks" | "profile" | "users" | "sheets">("tasks");
 const loginLoading = ref(false);
 const loginError = ref("");
 
@@ -228,8 +230,89 @@ const filters = reactive({
   uatTo: initialUatRange.uatTo,
 });
 
-const open = reactive({ company: false, owner: true });
-const toggle = (k: "company" | "owner") => {
+const open = reactive({ company: false, owner: true, sheets: false });
+const extSheetTitle = ref("多工作表只读视图");
+const extSheetSubtitle = ref("数据源：WPS 在线表格 · 已同步至本地 MySQL 数据库");
+const extSheets = ref<ExtSheetMeta[]>([]);
+const activeExtSheetId = ref<number | null>(null);
+const extFileUrl = ref("");
+const extSheetsLoading = ref(false);
+const extSheetsError = ref("");
+const extSync = ref<{ lastSyncAt: string | null; syncing: boolean; error: string | null }>({
+  lastSyncAt: null,
+  syncing: false,
+  error: null,
+});
+
+async function loadExtSheets() {
+  if (extSheetsLoading.value) return;
+  extSheetsLoading.value = true;
+  extSheetsError.value = "";
+  try {
+    const res = await api<{
+      title: string;
+      subtitle: string;
+      fileUrl: string;
+      sheets: ExtSheetMeta[];
+      lastSyncAt: string | null;
+      syncing: boolean;
+      error: string | null;
+    }>("/api/ext-sheets/sheets");
+    if (res.title) extSheetTitle.value = res.title;
+    if (res.subtitle) extSheetSubtitle.value = res.subtitle;
+    extSheets.value = res.sheets ?? [];
+    extFileUrl.value = res.fileUrl ?? "";
+    extSync.value.lastSyncAt = res.lastSyncAt ?? null;
+    extSync.value.syncing = Boolean(res.syncing);
+    extSync.value.error = res.error ?? null;
+    if (!extSheets.value.length) {
+      activeExtSheetId.value = null;
+      return;
+    }
+    const keep = extSheets.value.find((s) => s.sheetId === activeExtSheetId.value);
+    activeExtSheetId.value = (keep ?? extSheets.value[0]).sheetId;
+  } catch (e: any) {
+    extSheetsError.value = e?.message ?? "读取工作表目录失败";
+  } finally {
+    extSheetsLoading.value = false;
+  }
+}
+
+async function doExtSheetSync() {
+  if (extSync.value.syncing) return;
+  extSync.value.syncing = true;
+  extSync.value.error = null;
+  try {
+    const r = await api<{ ok: boolean; sheetsCount: number; seconds: number; lastSyncAt: string }>(
+      "/api/ext-sheets/sync",
+      { method: "POST" },
+    );
+    extSync.value.lastSyncAt = r.lastSyncAt;
+    ElMessage.success(`工作表同步入库完成：${r.sheetsCount} 个子表 / ${r.seconds}s`);
+    await loadExtSheets();
+  } catch (e: any) {
+    const msg = e?.message ?? "工作表同步失败";
+    extSync.value.error = msg;
+    ElMessage.error(msg);
+  } finally {
+    extSync.value.syncing = false;
+  }
+}
+
+const toggle = (k: "company" | "owner" | "sheets") => {
+  if (k === "sheets") {
+    const willOpen = !open.sheets;
+    open.sheets = willOpen;
+    if (willOpen) {
+      if (!extSheets.value.length || extSheetsError.value) {
+        void loadExtSheets();
+      }
+      if (activeView.value !== "sheets") {
+        openExtSheetsView();
+      }
+    }
+    return;
+  }
   open[k] = !open[k];
 };
 
@@ -504,6 +587,7 @@ function toggleSort(key: string) {
 function pick(key: "company" | "owner", value: string) {
   filters[key] = filters[key] === value ? "" : value;
   page.value = 1;
+  backToTasksView();
   loadScopedStats();
   loadList();
 }
@@ -557,6 +641,7 @@ function clearAll() {
   filters.uatFrom = "";
   filters.uatTo = "";
   page.value = 1;
+  backToTasksView();
   loadScopedStats();
   loadList();
 }
@@ -600,7 +685,7 @@ function handleFocusMe() {
   loadList();
 }
 
-function syncRoutePath(target: "tasks" | "profile" | "users" | "login") {
+function syncRoutePath(target: "tasks" | "profile" | "users" | "sheets" | "login") {
   if (typeof window === "undefined") return;
   const current = window.location.pathname;
   const search = target === "tasks" ? window.location.search : "";
@@ -618,6 +703,23 @@ function openProfileView() {
 function openUsersView() {
   activeView.value = "users";
   syncRoutePath("users");
+}
+
+function openExtSheetsView() {
+  detail.value = null;
+  createOpen.value = false;
+  identityDialogOpen.value = false;
+  open.sheets = true;
+  if (!extSheets.value.length && !extSheetsLoading.value) {
+    void loadExtSheets();
+  }
+  activeView.value = "sheets";
+  syncRoutePath("sheets");
+}
+
+function pickExtSheet(sheetId: number) {
+  activeExtSheetId.value = sheetId;
+  openExtSheetsView();
 }
 
 function backToTasksView() {
@@ -800,6 +902,14 @@ const syncText = computed(() => {
   return `同步于 ${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 });
 
+const extSyncText = computed(() => {
+  if (extSync.value.syncing) return "同步中…";
+  if (extSync.value.error) return "同步异常";
+  if (!extSync.value.lastSyncAt) return "未同步";
+  const d = new Date(extSync.value.lastSyncAt);
+  return `同步于 ${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+});
+
 async function bootstrapData(openId: string | null) {
   syncSavedMyOwnerFromStorage();
   await loadSync();
@@ -809,6 +919,7 @@ async function bootstrapData(openId: string | null) {
     filters.owner = resolvedMyOwner.value;
   }
   await Promise.all([loadScopedStats(), loadList()]);
+  void loadExtSheets();
   if (openId) {
     try {
       const t = await api<Task>(`/api/tasks/${openId}`);
@@ -909,6 +1020,9 @@ async function initSession(openId: string | null) {
     activeView.value = "profile";
   } else if (initialPath === "/users" && authUser.value?.role === "ADMIN") {
     activeView.value = "users";
+  } else if (initialPath === "/sheets") {
+    activeView.value = "sheets";
+    open.sheets = true;
   } else {
     activeView.value = "tasks";
     syncRoutePath("tasks");
@@ -956,17 +1070,27 @@ onBeforeUnmount(() => {
         <div class="mark">IMP</div>
         <span class="brand-title">产研任务 BI</span>
         <span
+          v-if="activeView === 'tasks'"
           class="sync-pill"
           :class="{ idle: !sync.lastSyncAt && !sync.syncing, err: Boolean(sync.error) }"
         >
           <span class="sync-dot" />
           {{ syncText }}
         </span>
+        <span
+          v-else-if="activeView === 'sheets'"
+          class="sync-pill"
+          :class="{ idle: !extSync.lastSyncAt && !extSync.syncing, err: Boolean(extSync.error) }"
+        >
+          <span class="sync-dot" />
+          {{ extSyncText }}
+        </span>
       </div>
 
       <div class="spacer" />
 
       <button
+        v-if="activeView === 'tasks'"
         class="focus-me-btn"
         :class="{ active: isFocusingMe }"
         :title="resolvedMyOwner ? `点击切换聚焦「${resolvedMyOwner}」的任务` : '选择你的姓名，快速聚焦个人任务'"
@@ -978,8 +1102,6 @@ onBeforeUnmount(() => {
         </span>
         <span v-else>聚焦我的任务</span>
       </button>
-
-      <el-button :loading="sync.syncing" :icon="Refresh" @click="doSync">同步 WPS</el-button>
 
       <el-dropdown trigger="click" @command="handleUserMenu">
         <button type="button" class="user-chip clickable" :title="topbarUser.title">
@@ -1024,14 +1146,18 @@ onBeforeUnmount(() => {
     <div v-else class="shell">
       <!-- 左侧极简菜单：仅保留「全部任务」「公司」「处理人」 -->
       <aside class="rail">
-        <div class="all-btn" :class="{ on: !hasFilter() }" @click="clearAll()">
+        <div class="all-btn" :class="{ on: activeView === 'tasks' && !hasFilter() }" @click="clearAll()">
           <el-icon><Grid /></el-icon>
           <span>全部任务</span>
           <span class="r-num">{{ stats.total }}</span>
         </div>
 
         <div class="mgroup">
-          <div class="mhead" :class="{ open: open.company, active: !!filters.company }" @click="toggle('company')">
+          <div
+            class="mhead"
+            :class="{ open: open.company, active: activeView === 'tasks' && !!filters.company }"
+            @click="toggle('company')"
+          >
             <el-icon :size="15"><OfficeBuilding /></el-icon>
             <span>公司</span>
             <span v-if="meta.companies.length" class="cnt">{{ meta.companies.length }}</span>
@@ -1043,7 +1169,7 @@ onBeforeUnmount(() => {
                 v-for="c in meta.companies"
                 :key="c"
                 class="r-item"
-                :class="{ on: filters.company === c }"
+                :class="{ on: activeView === 'tasks' && filters.company === c }"
                 @click="pick('company', c)"
               >
                 <span class="dot" :style="{ background: companyColor(c) }" />
@@ -1055,7 +1181,11 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="mgroup">
-          <div class="mhead" :class="{ open: open.owner, active: !!filters.owner }" @click="toggle('owner')">
+          <div
+            class="mhead"
+            :class="{ open: open.owner, active: activeView === 'tasks' && !!filters.owner }"
+            @click="toggle('owner')"
+          >
             <el-icon :size="15"><User /></el-icon>
             <span>处理人</span>
             <span v-if="meta.people.length" class="cnt">{{ meta.people.length }}</span>
@@ -1080,7 +1210,7 @@ onBeforeUnmount(() => {
                 v-for="p in filteredPeople"
                 :key="p.name"
                 class="r-item"
-                :class="{ on: filters.owner === p.name }"
+                :class="{ on: activeView === 'tasks' && filters.owner === p.name }"
                 :title="`产品 ${p.product} · 后端 ${p.backend} · 前端 ${p.frontend} · 测试 ${p.test}`"
                 @click="pick('owner', p.name)"
               >
@@ -1093,9 +1223,74 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+
+        <!-- 多工作表只读视图：与上方公司/处理人菜单风格一致的可折叠子菜单 -->
+        <div class="mgroup">
+          <div
+            class="mhead"
+            :class="{ open: open.sheets, active: activeView === 'sheets' }"
+            @click="toggle('sheets')"
+          >
+            <el-icon :size="15"><Document /></el-icon>
+            <span>{{ extSheetTitle }}</span>
+            <span v-if="extSheets.length" class="cnt">{{ extSheets.length }}</span>
+            <span class="chev"><el-icon :size="12"><ArrowRight /></el-icon></span>
+          </div>
+          <div class="mbody-collapse" :class="{ open: open.sheets }">
+            <div class="mbody-inner">
+              <div
+                v-for="s in extSheets"
+                :key="s.sheetId"
+                class="r-item"
+                :class="{ on: activeView === 'sheets' && activeExtSheetId === s.sheetId }"
+                :title="`${s.name} · ${s.dataRowCount} 条数据 × ${s.colCount} 列`"
+                @click="pickExtSheet(s.sheetId)"
+              >
+                <span
+                  class="dot"
+                  :style="{
+                    background:
+                      activeView === 'sheets' && activeExtSheetId === s.sheetId
+                        ? 'var(--primary)'
+                        : '#94a3b8',
+                  }"
+                />
+                <span class="ell">{{ s.name }}</span>
+                <span class="r-num">{{ s.dataRowCount }}</span>
+              </div>
+              <div v-if="extSheetsLoading && !extSheets.length" class="rail-empty">
+                加载工作表中…
+              </div>
+              <div v-else-if="extSheetsError && !extSheets.length" class="rail-empty rail-err">
+                <span class="ell">{{ extSheetsError }}</span>
+                <button type="button" class="rail-retry" @click.stop="loadExtSheets()">重试</button>
+              </div>
+              <div v-else-if="!extSheets.length" class="rail-empty">
+                <span>尚未同步入库</span>
+                <button type="button" class="rail-retry" @click.stop="openExtSheetsView()">查看</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </aside>
 
       <main class="main">
+        <SheetGridView
+          v-if="activeView === 'sheets'"
+          :title="extSheetTitle"
+          :subtitle="extSheetSubtitle"
+          :sheets="extSheets"
+          :active-sheet-id="activeExtSheetId"
+          :file-url="extFileUrl"
+          :last-sync-at="extSync.lastSyncAt"
+          :syncing="extSync.syncing"
+          :sync-error="extSync.error"
+          :sheets-loading="extSheetsLoading"
+          :sheets-error="extSheetsError"
+          @sync="doExtSheetSync"
+        />
+
+        <template v-else>
         <!-- 动态个人聚焦摘要条（跟随所选公司与处理人实时计算） -->
         <section class="focus-bar">
           <div class="focus-who">
@@ -1122,6 +1317,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="focus-actions">
+            <el-button :loading="sync.syncing" :icon="Refresh" @click="doSync">同步 WPS</el-button>
             <el-button
               type="primary"
               :icon="Plus"
@@ -1534,6 +1730,7 @@ onBeforeUnmount(() => {
             </el-select>
           </div>
         </section>
+        </template>
       </main>
     </div>
 

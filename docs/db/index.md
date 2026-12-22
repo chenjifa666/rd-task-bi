@@ -51,6 +51,15 @@
 | `user_companies` | `UserCompany` | 预留用户 ↔ 可见公司多对多绑定 | `PK(user_id, company_id)` |
 | `api_keys` | `ApiKey` | 用户专属 MCP / API 接入 Key（仅存 SHA-256 哈希） | `UQ(key_hash)`、`IDX(user_id, revoked_at)` |
 
+### 2.4 扩展多工作表视图域（[04-ext-sheet-tables.md](04-ext-sheet-tables.md)）
+
+| 表名 | Prisma Model | 职责一句话 | 核心键 / 索引 |
+|---|---|---|---|
+| `ext_sheet_sync_runs` | `ExtSheetSyncRun` | 扩展工作表同步运行流水与错误信息 | `IDX(started_at)` |
+| `ext_sheet_menus` | `ExtSheetMenu` | 动态子菜单目录、物理槽位表名映射与同步时间 | `UQ(sheet_id)`、`IDX(sheet_index)` |
+| `ext_sheet_tab_1` ~ `ext_sheet_tab_9` | `ExtSheetTab1` ~ `ExtSheetTab9` | 各工作表独立行表（含 `row_title` / `row_text` / `named_json` / 原样网格） | `UQ(row_no)` |
+| `ext_sheet_tab_extra` | `ExtSheetTabExtra` | 超出 9 个工作表时的通用兜底行表 | `UQ(sheet_id, row_no)`、`IDX(sheet_id)` |
+
 ---
 
 ## 3. 表关系总览
@@ -65,6 +74,8 @@ task_statuses (1) ──< tasks >── (0..1) modules
                         ├──< task_owners    >── people
                         ├──< task_changes
                         └──< attachments
+
+ext_sheet_sync_runs ｜ ext_sheet_menus ──> ext_sheet_tab_{1..9 | extra}
 ```
 
 ---
