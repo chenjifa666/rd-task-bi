@@ -209,20 +209,45 @@ body {
   grid-template-columns: 240px 1fr;
   flex: 1;
   min-height: 0;
+  transition: grid-template-columns 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell.rail-collapsed {
+  grid-template-columns: 0px 1fr;
 }
 
 /* ===== 左侧极简菜单：仅 全部任务 / 公司 / 处理人 ===== */
 .rail {
   background: var(--surface);
   border-right: 1px solid var(--border);
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  opacity: 1;
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rail-inner {
+  width: 240px;
+  height: 100%;
   overflow-y: auto;
   padding: 14px 14px 24px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transform: translateX(0);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.rail::-webkit-scrollbar { width: 6px; }
-.rail::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 0; }
+.shell.rail-collapsed .rail {
+  border-right-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+.shell.rail-collapsed .rail-inner {
+  transform: translateX(-16px);
+}
+.rail-inner::-webkit-scrollbar { width: 6px; }
+.rail-inner::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 0; }
 
 .all-btn {
   display: flex;
@@ -419,12 +444,43 @@ body {
 
 /* ===== 主工作区 ===== */
 .main {
-  padding: 8px 16px 12px;
+  position: relative;
+  padding: 8px 16px 12px 18px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
   overflow: hidden;
+}
+.rail-toggle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 6;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.rail-toggle:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+.rail-toggle-ico {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell.rail-collapsed .rail-toggle-ico {
+  transform: rotate(180deg);
 }
 
 /* ===== 动态个人聚焦摘要条（直接平铺于画布，无外层白卡） ===== */

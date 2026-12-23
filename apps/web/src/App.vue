@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  ArrowLeft,
   ArrowRight,
   CaretBottom,
   CaretTop,
@@ -134,6 +135,7 @@ const STATUS_ORDER = [
 ];
 
 const MY_OWNER_STORAGE_KEY = "immp_my_owner";
+const RAIL_COLLAPSED_STORAGE_KEY = "immp_rail_collapsed";
 const OWNER_MENU_HIDDEN_USERS = new Set(["wu"]);
 
 const companyColorMap = reactive<Record<string, string>>({});
@@ -235,6 +237,16 @@ const filters = reactive({
 });
 
 const open = reactive({ company: false, owner: true, sheets: false });
+const railCollapsed = ref(
+  typeof localStorage !== "undefined" && localStorage.getItem(RAIL_COLLAPSED_STORAGE_KEY) === "1",
+);
+
+function toggleRailCollapsed() {
+  railCollapsed.value = !railCollapsed.value;
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, railCollapsed.value ? "1" : "0");
+  }
+}
 const extSheetTitle = ref("多工作表只读视图");
 const extSheetSubtitle = ref("数据源：WPS 在线表格 · 已同步至本地 MySQL 数据库");
 const extSheets = ref<ExtSheetMeta[]>([]);
@@ -1151,9 +1163,10 @@ onBeforeUnmount(() => {
       @back="backToTasksView"
     />
 
-    <div v-else class="shell">
+    <div v-else class="shell" :class="{ 'rail-collapsed': railCollapsed }">
       <!-- 左侧极简菜单：仅保留「全部任务」「公司」「处理人」 -->
       <aside class="rail">
+        <div class="rail-inner">
         <div class="all-btn" :class="{ on: activeView === 'tasks' && !hasFilter() }" @click="clearAll()">
           <el-icon><Grid /></el-icon>
           <span>全部任务</span>
@@ -1280,9 +1293,23 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+        </div>
       </aside>
 
       <main class="main">
+        <button
+          type="button"
+          class="rail-toggle"
+          :title="railCollapsed ? '展开侧边栏' : '收起侧边栏'"
+          :aria-label="railCollapsed ? '展开侧边栏' : '收起侧边栏'"
+          :aria-expanded="!railCollapsed"
+          @click="toggleRailCollapsed"
+        >
+          <el-icon :size="12" class="rail-toggle-ico">
+            <ArrowLeft />
+          </el-icon>
+        </button>
+
         <SheetGridView
           v-if="activeView === 'sheets'"
           :title="extSheetTitle"
