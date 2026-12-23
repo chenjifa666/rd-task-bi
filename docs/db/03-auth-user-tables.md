@@ -58,3 +58,18 @@ Prisma Model：`ApiKey`
 | `expires_at` | `DATETIME(3)` | YES | `NULL` | — | 过期时间（可选，`NULL` 表示长期有效） |
 | `revoked_at` | `DATETIME(3)` | YES | `NULL` | IDX | 吊销时间（非空即失效；联合索引 `api_keys_user_id_revoked_at_idx`） |
 | `created_at` | `DATETIME(3)` | NO | `CURRENT_TIMESTAMP(3)` | — | 创建时间 |
+
+---
+
+## 4. `user_view_configs`（用户页面筛选配置表）
+
+Prisma Model：`UserViewConfig`
+
+| 列名 | 类型 | 可空 | 默认值 | 键 | 说明 |
+|---|---|---|---|---|---|
+| `id` | `INT` | NO | `AUTO_INCREMENT` | PK | 自增主键 |
+| `user_id` | `INT` | NO | — | FK / UQ | 关联 `users.id`（`ON DELETE CASCADE`） |
+| `page_key` | `VARCHAR(64)` | NO | — | UQ | 页面标识（当前为 `tasks`，联合唯一键 `user_view_configs_user_id_page_key_key`） |
+| `config_json` | `JSON` | NO | — | — | 用户在该页面记忆的筛选条件、列模式、分页条数与功能模块自定义排序配置 |
+| `created_at` | `DATETIME(3)` | NO | `CURRENT_TIMESTAMP(3)` | — | 创建时间 |
+| `updated_at` | `DATETIME(3)` | NO | — | — | 最后更新时间 |

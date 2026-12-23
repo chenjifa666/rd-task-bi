@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import {
   computeOverdueDays,
   CreateTaskBodySchema,
+  EMPTY_SORT_VALUE,
   FIELD,
   isSuspendedStatus,
   PatchTaskBodySchema,
@@ -36,6 +37,11 @@ const SORTABLE = new Set([
   "status",
   "id",
   "company",
+  "module",
+  "owner",
+  "testResult",
+  "releaseKind",
+  "type",
 ]);
 
 @Injectable()
@@ -121,6 +127,8 @@ export class TasksService {
         statusDisplay: true,
         type: true,
         priority: true,
+        testResult: true,
+        releaseKind: true,
         ownerProductDisplay: true,
         ownerBackendDisplay: true,
         ownerFrontendDisplay: true,
@@ -197,13 +205,20 @@ export class TasksService {
       ),
       statuses: uniq(rows.map((r) => r.statusDisplay)),
       types: uniq(rows.map((r) => r.type)),
+      testResults: uniq(rows.map((r) => r.testResult)),
+      releaseKinds: uniq(rows.map((r) => r.releaseKind)),
       priorities: ["P0", "P1", "P2", "P3"].filter((p) =>
         rows.some((r) => r.priority === p),
       ),
       counts: {
         companies: countBy(rows.map((r) => r.companyDisplay)),
+        modules: countBy(rows.map((r) => r.moduleDisplay || EMPTY_SORT_VALUE)),
         statuses: countBy(rows.map((r) => r.statusDisplay)),
         owners: countBy(rows.map((r) => r.ownerProductDisplay)),
+        testResults: countBy(rows.map((r) => r.testResult || EMPTY_SORT_VALUE)),
+        releaseKinds: countBy(rows.map((r) => r.releaseKind)),
+        types: countBy(rows.map((r) => r.type)),
+        priorities: countBy(rows.map((r) => r.priority)),
       },
       people,
     };
@@ -315,11 +330,16 @@ export class TasksService {
         priority: true,
         statusDisplay: true,
         companyDisplay: true,
+        moduleDisplay: true,
+        ownerProductDisplay: true,
+        testResult: true,
+        releaseKind: true,
+        type: true,
       },
     });
 
-    const sortVal = (row: (typeof candidates)[number]): string => {
-      switch (sortKey) {
+    const sortValByKey = (row: (typeof candidates)[number], key: string): string => {
+      switch (key) {
         case "uatPlan":
           return fmtDate(row.uatPlan) ?? "";
         case "openedAt":
@@ -332,30 +352,121 @@ export class TasksService {
           return row.wpsRecordId ?? "";
         case "company":
           return row.companyDisplay ?? "";
+        case "module":
+          return row.moduleDisplay ?? "";
+        case "owner":
+          return row.ownerProductDisplay ?? "";
+        case "testResult":
+          return row.testResult ?? "";
+        case "releaseKind":
+          return row.releaseKind ?? "";
+        case "type":
+          return row.type ?? "";
         default:
           return fmtDate(row.uatPlan) ?? "";
       }
     };
 
-    candidates.sort((a, b) => {
-      const av = sortVal(a);
-      const bv = sortVal(b);
-      if (av === bv) {
-        const oa = fmtDate(a.openedAt) ?? "";
-        const ob = fmtDate(b.openedAt) ?? "";
-        if (oa !== ob) {
-          if (oa === "") return 1;
-          if (ob === "") return -1;
-          return oa > ob ? 1 : -1;
+    const customRules: Array<{ key: string; rankMap: Map<string, number> }> = [];
+    if (typeof q.sortRules === "string" && q.sortRules.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(q.sortRules.trim());
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (!item || typeof item !== "object") continue;
+            const key = String((item as { key?: unknown }).key ?? "");
+            const rawOrder = (item as { order?: unknown }).order;
+            if (!SORTABLE.has(key) || !Array.isArray(rawOrder)) continue;
+            const list = rawOrder.map((v) => String(v).trim()).filter(Boolean);
+            if (list.length) {
+              customRules.push({
+                key,
+                rankMap: new Map(list.map((v, idx) => [v, idx])),
+              });
+            }
+          }
         }
-        if (a.companyDisplay !== b.companyDisplay) {
-          return a.companyDisplay.localeCompare(b.companyDisplay, "zh-CN");
-        }
-        return a.id - b.id;
+      } catch {
+        /* 忽略格式异常的 sortRules */
       }
+    }
+
+    if (!customRules.length && typeof q.sortOrder === "string" && q.sortOrder.trim()) {
+      const raw = q.sortOrder.trim();
+      let customOrder: string[] = [];
+      if (raw.startsWith("[")) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            customOrder = parsed.map((v) => String(v).trim()).filter(Boolean);
+          }
+        } catch {
+          customOrder = [];
+        }
+      } else {
+        customOrder = raw
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      if (customOrder.length) {
+        customRules.push({
+          key: sortKey,
+          rankMap: new Map(customOrder.map((v, idx) => [v, idx])),
+        });
+      }
+    }
+
+    const cmpAsciiNullLast = (av: string, bv: string, direction: number): number => {
+      if (av === bv) return 0;
       if (av === "") return 1;
       if (bv === "") return -1;
-      return (av > bv ? 1 : -1) * dir;
+      return av.localeCompare(bv, "zh-CN") * direction;
+    };
+
+    candidates.sort((a, b) => {
+      if (customRules.length) {
+        for (const rule of customRules) {
+          const av = sortValByKey(a, rule.key);
+          const bv = sortValByKey(b, rule.key);
+          if (av === bv) continue;
+          const ra = rule.rankMap.get(av === "" ? EMPTY_SORT_VALUE : av);
+          const rb = rule.rankMap.get(bv === "" ? EMPTY_SORT_VALUE : bv);
+          if (ra !== undefined && rb !== undefined) {
+            if (ra !== rb) return ra - rb;
+            continue;
+          }
+          if (ra !== undefined) return -1;
+          if (rb !== undefined) return 1;
+          if (av === "") return 1;
+          if (bv === "") return -1;
+          return av.localeCompare(bv, "zh-CN");
+        }
+      } else {
+        const av = sortValByKey(a, sortKey);
+        const bv = sortValByKey(b, sortKey);
+        const primary = cmpAsciiNullLast(av, bv, dir);
+        if (primary !== 0) return primary;
+      }
+
+      const ua = fmtDate(a.uatPlan) ?? "";
+      const ub = fmtDate(b.uatPlan) ?? "";
+      if (ua !== ub) {
+        if (ua === "") return 1;
+        if (ub === "") return -1;
+        return ua > ub ? 1 : -1;
+      }
+      const oa = fmtDate(a.openedAt) ?? "";
+      const ob = fmtDate(b.openedAt) ?? "";
+      if (oa !== ob) {
+        if (oa === "") return 1;
+        if (ob === "") return -1;
+        return oa > ob ? 1 : -1;
+      }
+      if (a.companyDisplay !== b.companyDisplay) {
+        return a.companyDisplay.localeCompare(b.companyDisplay, "zh-CN");
+      }
+      return a.id - b.id;
     });
 
     const total = candidates.length;

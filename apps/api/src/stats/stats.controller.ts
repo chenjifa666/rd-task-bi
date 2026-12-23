@@ -1,4 +1,4 @@
-import { Controller, Get, Inject } from "@nestjs/common";
+import { Controller, Get, Inject, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { AuthUser, CurrentUser } from "../common/auth.decorators";
 import { StatsService } from "./stats.service";
@@ -9,8 +9,8 @@ export class StatsController {
   constructor(@Inject(StatsService) private readonly statsService: StatsService) {}
 
   @Get("overview")
-  overview(@CurrentUser() user?: AuthUser) {
-    return this.statsService.overview(user);
+  overview(@Query() q: Record<string, unknown>, @CurrentUser() user?: AuthUser) {
+    return this.statsService.overview(user, q);
   }
 
   @Get("people")

@@ -119,3 +119,36 @@ export const CreateApiKeySchema = z.object({
 });
 
 export type CreateApiKeyDto = z.infer<typeof CreateApiKeySchema>;
+
+export const EMPTY_SORT_VALUE = "__EMPTY__";
+
+export const CUSTOM_SORT_COL_KEYS = ["module", "testResult", "status"] as const;
+export const CustomSortColKeySchema = z.enum(CUSTOM_SORT_COL_KEYS);
+export type CustomSortColKey = z.infer<typeof CustomSortColKeySchema>;
+
+export const VIEW_CONFIG_PAGE_KEYS = ["tasks"] as const;
+export const ViewConfigPageKeySchema = z.enum(VIEW_CONFIG_PAGE_KEYS);
+
+const isoDateOrEmpty = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "日期格式须为 YYYY-MM-DD");
+
+export const TasksViewConfigSchema = z.object({
+  company: z.string().trim().max(64).default(""),
+  owner: z.string().trim().max(64).optional(),
+  status: z.array(z.string().trim().max(64)).max(50).optional(),
+  overdue: z.boolean().default(false),
+  uatMode: z.enum(["week", "custom", "all"]).default("week"),
+  uatFrom: isoDateOrEmpty.default(""),
+  uatTo: isoDateOrEmpty.default(""),
+  colMode: z.enum(["standard", "full"]).default("standard"),
+  size: z.number().int().min(10).max(500).default(50),
+  sort: z.enum(["uatPlan", "module", "testResult", "status"]).default("uatPlan"),
+  moduleOrder: z.array(z.string().trim().max(64)).max(100).default([]),
+  testResultOrder: z.array(z.string().trim().max(64)).max(100).default([]),
+  statusOrder: z.array(z.string().trim().max(64)).max(100).default([]),
+  activeCustomSorts: z.array(CustomSortColKeySchema).max(3).optional(),
+});
+
+export type TasksViewConfig = z.infer<typeof TasksViewConfigSchema>;

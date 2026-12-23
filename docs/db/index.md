@@ -18,7 +18,7 @@
 
 ---
 
-## 2. 全量表索引（共 15 张表）
+## 2. 全量表索引（共 16 张表）
 
 ### 2.1 ODS 原始同步与锁控制层（[01-ods-sync-tables.md](01-ods-sync-tables.md)）
 
@@ -50,6 +50,7 @@
 | `users` | `User` | 登录账号、管理员标志、WPS 处理人绑定与默认岗位 | `UQ(username)` |
 | `user_companies` | `UserCompany` | 预留用户 ↔ 可见公司多对多绑定 | `PK(user_id, company_id)` |
 | `api_keys` | `ApiKey` | 用户专属 MCP / API 接入 Key（仅存 SHA-256 哈希） | `UQ(key_hash)`、`IDX(user_id, revoked_at)` |
+| `user_view_configs` | `UserViewConfig` | 用户级页面筛选条件、列模式与排序记忆配置 | `UQ(user_id, page_key)` |
 
 ### 2.4 扩展多工作表视图域（[04-ext-sheet-tables.md](04-ext-sheet-tables.md)）
 
@@ -71,6 +72,7 @@ wps_sync_runs (1) ──< wps_sync_records (N) ──< wps_record_versions (N)
 task_statuses (1) ──< tasks >── (0..1) modules
                         │
                         ├──< task_companies >── companies ──< user_companies >── users ──< api_keys
+                                                        └──< user_view_configs
                         ├──< task_owners    >── people
                         ├──< task_changes
                         └──< attachments

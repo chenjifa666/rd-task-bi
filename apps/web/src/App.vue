@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   ArrowLeft,
   ArrowRight,
   CaretBottom,
-  CaretTop,
   Close,
-  DCaret,
   Document,
   Filter,
   Grid,
@@ -23,6 +21,7 @@ import {
 import LoginView from "./components/LoginView.vue";
 import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
 import SheetGridView, { type ExtSheetMeta } from "./components/SheetGridView.vue";
+import SortOrderPopover, { type SortOptionItem } from "./components/SortOrderPopover.vue";
 import UsersView from "./components/UsersView.vue";
 
 interface Attachment {
@@ -76,11 +75,18 @@ interface Meta {
   owners: string[];
   statuses: string[];
   types: string[];
+  testResults?: string[];
+  releaseKinds?: string[];
   priorities: string[];
   counts: {
     companies: Record<string, number>;
+    modules?: Record<string, number>;
     statuses: Record<string, number>;
     owners: Record<string, number>;
+    testResults?: Record<string, number>;
+    releaseKinds?: Record<string, number>;
+    types?: Record<string, number>;
+    priorities?: Record<string, number>;
   };
   people: Person[];
 }
@@ -181,7 +187,29 @@ const STATUS_ORDER = [
 
 const MY_OWNER_STORAGE_KEY = "immp_my_owner";
 const RAIL_COLLAPSED_STORAGE_KEY = "immp_rail_collapsed";
+const CUSTOM_SORT_STORAGE_KEY = "immp_custom_sort_orders";
+const TASKS_CONFIG_STORAGE_PREFIX = "immp_tasks_view_config";
 const OWNER_MENU_HIDDEN_USERS = new Set(["wu"]);
+const EMPTY_SORT_VALUE = "__EMPTY__";
+
+type CustomSortColKey = "module" | "testResult" | "status";
+
+interface TasksViewConfig {
+  company: string;
+  owner?: string;
+  status?: string[];
+  overdue: boolean;
+  uatMode: "week" | "custom" | "all";
+  uatFrom: string;
+  uatTo: string;
+  colMode: "standard" | "full";
+  size: number;
+  sort: "uatPlan" | CustomSortColKey;
+  moduleOrder: string[];
+  testResultOrder: string[];
+  statusOrder: string[];
+  activeCustomSorts?: CustomSortColKey[];
+}
 
 function hashIndex(text: string, len: number) {
   let hash = 0;
@@ -249,12 +277,20 @@ const meta = ref<Meta>({
   owners: [],
   statuses: [],
   types: [],
+  testResults: [],
+  releaseKinds: [],
   priorities: [],
   counts: { companies: {}, statuses: {}, owners: {} },
   people: [],
 });
 const stats = ref<OverviewStats>({ total: 0, overdue: 0, dev: 0, todo: 0, done: 0, week: 0 });
-const scopedStats = ref<{ total: number; todo: number; dev: number; overdue: number } | null>(null);
+const scopedStats = ref<{
+  total: number;
+  todo: number;
+  dev: number;
+  overdue: number;
+  byStatus?: Record<string, number>;
+} | null>(null);
 let scopedStatsSeq = 0;
 
 const sync = ref<{ lastSyncAt: string | null; count: number; syncing: boolean; error: string | null }>({
@@ -270,6 +306,49 @@ const page = ref(1);
 const size = ref(50);
 const order = ref<"asc" | "desc">("asc");
 const sort = ref("uatPlan");
+const SORT_LABELS: Record<string, string> = {
+  id: "记录",
+  company: "公司",
+  module: "功能模块",
+  owner: "处理人",
+  testResult: "测试结果",
+  status: "状态",
+  openedAt: "记录日期",
+  uatPlan: "计划UAT",
+  releaseKind: "发版",
+  type: "类型",
+  priority: "优先级",
+};
+const CUSTOM_SORT_COLS = new Set<CustomSortColKey>(["module", "testResult", "status"]);
+
+function loadSavedCustomSortOrders(): Record<string, string[]> {
+  if (typeof localStorage === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(CUSTOM_SORT_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const customSortOrders = reactive<Record<string, string[]>>(loadSavedCustomSortOrders());
+const activeCustomSorts = ref<CustomSortColKey[]>([]);
+const activeSortPop = ref("");
+const activeSortRules = computed(() =>
+  activeCustomSorts.value
+    .filter((k) => (customSortOrders[k] ?? []).length > 0)
+    .map((k) => ({ key: k, order: customSortOrders[k]! })),
+);
+const isCustomSortActive = computed(() => activeSortRules.value.length > 0);
+const sortLabel = computed(() => SORT_LABELS[sort.value] ?? sort.value);
+
+function customSortPriority(col: CustomSortColKey): number | undefined {
+  const list = activeSortRules.value;
+  if (list.length <= 1) return undefined;
+  const idx = list.findIndex((r) => r.key === col);
+  return idx >= 0 ? idx + 1 : undefined;
+}
 const loading = ref(false);
 
 const DEFAULT_STATUS_FILTERS = [
@@ -281,6 +360,10 @@ const DEFAULT_STATUS_FILTERS = [
 ];
 
 const initialUatRange = defaultUatRange();
+const uatMode = ref<"week" | "custom" | "all">("week");
+const prefsReady = ref(false);
+let prefsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPrefsPayload: TasksViewConfig | null = null;
 const filters = reactive({
   q: "",
   company: "",
@@ -392,6 +475,77 @@ const ownerSearch = ref("");
 const colMode = ref<"standard" | "full">("standard");
 const statusColPopOpen = ref(false);
 
+watch(statusColPopOpen, (v) => {
+  if (v) activeSortPop.value = "";
+});
+
+function setSortPop(col: string, val: boolean) {
+  if (val) {
+    statusColPopOpen.value = false;
+    activeSortPop.value = col;
+  } else if (activeSortPop.value === col) {
+    activeSortPop.value = "";
+  }
+}
+
+function saveCustomSortOrders() {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(CUSTOM_SORT_STORAGE_KEY, JSON.stringify(customSortOrders));
+  } catch {
+    /* 忽略本地存储写入异常 */
+  }
+}
+
+const cellDetail = reactive({
+  visible: false,
+  rowId: "",
+  text: "",
+  left: 0,
+  top: 0,
+  placeTop: false,
+});
+
+function hideCellDetail() {
+  cellDetail.visible = false;
+  cellDetail.rowId = "";
+}
+
+function toggleCellDetail(e: MouseEvent, rowId: string, text: string) {
+  const el = e.currentTarget as HTMLElement | null;
+  const content = (text || "").trim();
+  if (!el || !content) {
+    hideCellDetail();
+    return;
+  }
+  const isOverflow = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  if (!isOverflow) {
+    hideCellDetail();
+    return;
+  }
+  e.stopPropagation();
+  if (cellDetail.visible && cellDetail.rowId === rowId) {
+    hideCellDetail();
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const maxWidth = 480;
+  const left = Math.min(rect.left, Math.max(12, window.innerWidth - maxWidth - 16));
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const placeTop = spaceBelow < 240 && rect.top > spaceBelow;
+  const top = placeTop ? rect.top - 6 : rect.bottom + 6;
+  cellDetail.rowId = rowId;
+  cellDetail.text = content;
+  cellDetail.left = left;
+  cellDetail.top = top;
+  cellDetail.placeTop = placeTop;
+  cellDetail.visible = true;
+}
+
+function onGlobalClick() {
+  if (cellDetail.visible) hideCellDetail();
+}
+
 function myOwnerStorageKey() {
   const u = authUser.value?.username;
   return u && u !== "local:dev" ? `${MY_OWNER_STORAGE_KEY}:${u}` : MY_OWNER_STORAGE_KEY;
@@ -468,6 +622,42 @@ const filteredPeople = computed(() => {
 
 const isScoped = computed(() => Boolean(filters.company || filters.owner));
 
+const statusCounts = computed<Record<string, number>>(() =>
+  isScoped.value
+    ? (scopedStats.value?.byStatus ?? {})
+    : (stats.value.byStatus ?? meta.value.counts.statuses),
+);
+
+const moduleSortOptions = computed<SortOptionItem[]>(() => {
+  const opts = meta.value.modules.map((v) => ({
+    value: v,
+    count: meta.value.counts.modules?.[v],
+  }));
+  const emptyCnt = meta.value.counts.modules?.[EMPTY_SORT_VALUE] ?? 0;
+  if (emptyCnt > 0) {
+    opts.push({ value: EMPTY_SORT_VALUE, count: emptyCnt });
+  }
+  return opts;
+});
+
+const testResultSortOptions = computed<SortOptionItem[]>(() => [
+  {
+    value: EMPTY_SORT_VALUE,
+    count: meta.value.counts.testResults?.[EMPTY_SORT_VALUE] ?? 0,
+  },
+  ...(meta.value.testResults ?? []).map((v) => ({
+    value: v,
+    count: meta.value.counts.testResults?.[v],
+  })),
+]);
+
+const statusSortOptions = computed<SortOptionItem[]>(() =>
+  orderedStatuses.value.map((v) => ({
+    value: v,
+    count: statusCounts.value[v] ?? 0,
+  })),
+);
+
 const displayStats = computed(() => {
   if (isScoped.value && scopedStats.value) return scopedStats.value;
   return {
@@ -543,11 +733,11 @@ const focusTitle = computed(() => {
 
 const focusSubtitle = computed(() => {
   if (filters.owner) {
-    return `已聚焦「${filters.owner}」关联任务 · 下方状态筛选可多选组合`;
+    return `已聚焦「${filters.owner}」关联任务 · 可按计划 UAT 与状态多选组合筛选`;
   }
   if (filters.company) {
     return hideOwnerMenu.value
-      ? `当前按公司「${filters.company}」查看 · 下方状态筛选可多选组合`
+      ? `当前按公司「${filters.company}」查看 · 可按计划 UAT 与状态多选组合筛选`
       : `当前按公司「${filters.company}」查看 · 点击左侧处理人可进一步聚焦个人`;
   }
   return hideOwnerMenu.value
@@ -583,6 +773,92 @@ const typeClass = (t: string) => {
   return "plain";
 };
 
+function tasksConfigLocalKey() {
+  const uid = authUser.value?.id;
+  return uid && uid > 0
+    ? `${TASKS_CONFIG_STORAGE_PREFIX}:u${uid}`
+    : `${TASKS_CONFIG_STORAGE_PREFIX}:local`;
+}
+
+function readLocalTasksViewConfig(): TasksViewConfig | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(tasksConfigLocalKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as TasksViewConfig) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalTasksViewConfig(cfg: TasksViewConfig) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(tasksConfigLocalKey(), JSON.stringify(cfg));
+  } catch {
+    /* 忽略本地存储写入异常 */
+  }
+}
+
+function clearPendingPrefsSave() {
+  if (prefsSaveTimer) {
+    clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = null;
+  }
+  pendingPrefsPayload = null;
+}
+
+function flushSavePreferences(keepalive = false) {
+  if (prefsSaveTimer) {
+    clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = null;
+  }
+  const payload = pendingPrefsPayload;
+  pendingPrefsPayload = null;
+  if (!payload || !authUser.value?.id) return;
+  void fetch("/api/preferences/tasks", {
+    method: "PUT",
+    credentials: "include",
+    keepalive,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => undefined);
+}
+
+function scheduleSavePreferences(cfg: TasksViewConfig) {
+  writeLocalTasksViewConfig(cfg);
+  pendingPrefsPayload = cfg;
+  if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
+  prefsSaveTimer = setTimeout(() => {
+    flushSavePreferences(false);
+  }, 350);
+}
+
+watch(
+  () => ({
+    company: filters.company,
+    owner: filters.owner,
+    status: [...filters.status],
+    overdue: filters.overdue,
+    uatMode: uatMode.value,
+    uatFrom: filters.uatFrom,
+    uatTo: filters.uatTo,
+    colMode: colMode.value,
+    size: size.value,
+    sort: (activeCustomSorts.value[0] ?? "uatPlan") as "uatPlan" | CustomSortColKey,
+    moduleOrder: [...(customSortOrders.module ?? [])],
+    testResultOrder: [...(customSortOrders.testResult ?? [])],
+    statusOrder: [...(customSortOrders.status ?? [])],
+    activeCustomSorts: [...activeCustomSorts.value],
+  }),
+  (cfg) => {
+    if (!prefsReady.value || showLoginPage.value) return;
+    scheduleSavePreferences(cfg);
+  },
+  { deep: true },
+);
+
 async function loadMeta() {
   meta.value = await api<Meta>("/api/meta");
 }
@@ -592,18 +868,96 @@ async function loadStats() {
 async function loadSync() {
   sync.value = await api("/api/sync/status");
 }
-
-async function fetchCount(extra: Record<string, string>) {
-  const p = new URLSearchParams();
-  if (filters.company) p.set("company", filters.company);
-  if (filters.owner) p.set("owner", filters.owner);
-  for (const [k, v] of Object.entries(extra)) {
-    if (v) p.set(k, v);
+async function loadTasksPreferences(): Promise<TasksViewConfig | null> {
+  try {
+    const r = await api<{ config: TasksViewConfig | null; persisted: boolean }>(
+      "/api/preferences/tasks",
+    );
+    if (r.persisted) {
+      if (r.config) writeLocalTasksViewConfig(r.config);
+      return r.config;
+    }
+    return readLocalTasksViewConfig();
+  } catch {
+    return readLocalTasksViewConfig();
   }
-  p.set("page", "1");
-  p.set("size", "1");
-  const data = await api<{ total: number }>(`/api/tasks?${p}`);
-  return data.total;
+}
+
+function applyTasksPreferences(cfg: TasksViewConfig | null) {
+  const validCompanies = new Set(meta.value.companies);
+  const validPeople = new Set(meta.value.people.map((p) => p.name));
+  const validStatuses = new Set(meta.value.statuses);
+  const validModules = new Set([...meta.value.modules, EMPTY_SORT_VALUE]);
+  const validTestResults = new Set([...(meta.value.testResults ?? []), EMPTY_SORT_VALUE]);
+
+  filters.company = cfg?.company && validCompanies.has(cfg.company) ? cfg.company : "";
+
+  if (hideOwnerMenu.value) {
+    filters.owner = "";
+  } else if (cfg && cfg.owner !== undefined) {
+    if (cfg.owner === "") {
+      filters.owner = "";
+    } else if (validPeople.has(cfg.owner)) {
+      filters.owner = cfg.owner;
+    } else {
+      filters.owner = resolvedMyOwner.value;
+    }
+  } else {
+    filters.owner = resolvedMyOwner.value;
+  }
+
+  if (cfg && Array.isArray(cfg.status)) {
+    filters.status = cfg.status.filter((s) => validStatuses.has(s));
+  } else {
+    filters.status = [...DEFAULT_STATUS_FILTERS];
+  }
+
+  filters.overdue = Boolean(cfg?.overdue);
+
+  const mode = cfg?.uatMode ?? "week";
+  uatMode.value = mode;
+  if (mode === "week") {
+    const r = defaultUatRange();
+    filters.uatFrom = r.uatFrom;
+    filters.uatTo = r.uatTo;
+  } else if (mode === "all") {
+    filters.uatFrom = "";
+    filters.uatTo = "";
+  } else {
+    filters.uatFrom = cfg?.uatFrom || "";
+    filters.uatTo = cfg?.uatTo || "";
+  }
+
+  colMode.value = cfg?.colMode === "full" ? "full" : "standard";
+  size.value = cfg?.size && [20, 50, 100].includes(cfg.size) ? cfg.size : 50;
+
+  const setColOrder = (key: CustomSortColKey, list: string[] | undefined, valid: Set<string>) => {
+    const filtered = (list ?? []).filter((v) => valid.has(v));
+    if (filtered.length) customSortOrders[key] = filtered;
+    else delete customSortOrders[key];
+  };
+
+  setColOrder("module", cfg?.moduleOrder, validModules);
+  setColOrder("testResult", cfg?.testResultOrder, validTestResults);
+  setColOrder("status", cfg?.statusOrder, validStatuses);
+  saveCustomSortOrders();
+
+  let nextActive: CustomSortColKey[] = [];
+  if (Array.isArray(cfg?.activeCustomSorts)) {
+    nextActive = cfg.activeCustomSorts.filter(
+      (k): k is CustomSortColKey =>
+        CUSTOM_SORT_COLS.has(k) && (customSortOrders[k] ?? []).length > 0,
+    );
+  } else if (
+    cfg?.sort &&
+    CUSTOM_SORT_COLS.has(cfg.sort as CustomSortColKey) &&
+    (customSortOrders[cfg.sort] ?? []).length > 0
+  ) {
+    nextActive = [cfg.sort as CustomSortColKey];
+  }
+  activeCustomSorts.value = nextActive;
+  sort.value = nextActive[0] ?? "uatPlan";
+  order.value = "asc";
 }
 
 async function loadScopedStats() {
@@ -613,18 +967,17 @@ async function loadScopedStats() {
     return;
   }
   try {
-    const [allTotal, todoTotal, devTotal, overdueTotal] = await Promise.all([
-      fetchCount({}),
-      todoStatuses.value.length ? fetchCount({ status: todoStatuses.value.join(",") }) : Promise.resolve(0),
-      devStatuses.value.length ? fetchCount({ status: devStatuses.value.join(",") }) : Promise.resolve(0),
-      fetchCount({ overdue: "true" }),
-    ]);
+    const p = new URLSearchParams();
+    if (filters.company) p.set("company", filters.company);
+    if (filters.owner) p.set("owner", filters.owner);
+    const data = await api<OverviewStats>(`/api/stats/overview?${p}`);
     if (seq !== scopedStatsSeq) return;
     scopedStats.value = {
-      total: allTotal,
-      todo: todoTotal,
-      dev: devTotal,
-      overdue: overdueTotal,
+      total: data.total,
+      todo: data.todo,
+      dev: data.dev,
+      overdue: data.overdue,
+      byStatus: data.byStatus ?? {},
     };
   } catch {
     /* 统计请求失败时不阻塞主列表 */
@@ -632,6 +985,7 @@ async function loadScopedStats() {
 }
 
 async function loadList() {
+  hideCellDetail();
   loading.value = true;
   try {
     const p = new URLSearchParams();
@@ -647,6 +1001,9 @@ async function loadList() {
     p.set("size", String(size.value));
     p.set("sort", sort.value);
     p.set("order", order.value);
+    if (activeSortRules.value.length) {
+      p.set("sortRules", JSON.stringify(activeSortRules.value));
+    }
     const data = await api<{ items: Task[]; total: number }>(`/api/tasks?${p}`);
     rows.value = data.items;
     total.value = data.total;
@@ -660,9 +1017,27 @@ async function loadList() {
 async function doSync() {
   sync.value.syncing = true;
   try {
-    const r = await api<any>("/api/sync", { method: "POST" });
-    ElMessage.success(`同步完成：${r.fetched} 条 / ${r.seconds}s`);
-    await Promise.all([loadMeta(), loadList(), loadStats(), loadSync(), loadScopedStats()]);
+    const r = await api<{
+      fetched?: number;
+      created?: number;
+      updated?: number;
+      skipped?: number;
+      seconds?: number;
+    }>("/api/sync", { method: "POST" });
+    const created = r.created ?? 0;
+    const updated = r.updated ?? 0;
+    const skipped = r.skipped ?? 0;
+    const changed = created + updated;
+    ElMessage.success(
+      changed > 0
+        ? `增量同步完成：新增 ${created} 条，更新 ${updated} 条（跳过未变化 ${skipped} 条，${r.seconds ?? 0}s）`
+        : `增量同步完成：暂无变更（已跳过 ${skipped || r.fetched || 0} 条未变化，${r.seconds ?? 0}s）`,
+    );
+    if (changed > 0) {
+      await Promise.all([loadMeta(), loadList(), loadStats(), loadSync(), loadScopedStats()]);
+    } else {
+      await loadSync();
+    }
   } catch (e: any) {
     ElMessage.error(e.message);
   } finally {
@@ -670,12 +1045,24 @@ async function doSync() {
   }
 }
 
-function toggleSort(key: string) {
-  if (sort.value === key) order.value = order.value === "asc" ? "desc" : "asc";
-  else {
-    sort.value = key;
-    order.value = "asc";
+function applyCustomSort(col: CustomSortColKey, ordered: string[]) {
+  customSortOrders[col] = [...ordered];
+  saveCustomSortOrders();
+  if (!activeCustomSorts.value.includes(col)) {
+    activeCustomSorts.value = [...activeCustomSorts.value, col];
   }
+  sort.value = activeCustomSorts.value[0] ?? col;
+  order.value = "asc";
+  page.value = 1;
+  loadList();
+}
+
+function resetCustomSort(col: CustomSortColKey) {
+  delete customSortOrders[col];
+  saveCustomSortOrders();
+  activeCustomSorts.value = activeCustomSorts.value.filter((c) => c !== col);
+  sort.value = activeCustomSorts.value[0] ?? "uatPlan";
+  order.value = "asc";
   page.value = 1;
   loadList();
 }
@@ -699,6 +1086,12 @@ function pickStatus(value: string) {
 function clearStatuses() {
   if (!filters.status.length) return;
   filters.status = [];
+  page.value = 1;
+  loadList();
+}
+
+function applyDefaultStatuses() {
+  filters.status = [...DEFAULT_STATUS_FILTERS];
   page.value = 1;
   loadList();
 }
@@ -736,10 +1129,47 @@ function clearAll() {
   filters.overdue = false;
   filters.uatFrom = "";
   filters.uatTo = "";
+  uatMode.value = "all";
   page.value = 1;
   backToTasksView();
   loadScopedStats();
   loadList();
+}
+
+async function resetDefaultView() {
+  prefsReady.value = false;
+  clearPendingPrefsSave();
+  filters.q = "";
+  filters.company = "";
+  filters.owner = hideOwnerMenu.value ? "" : resolvedMyOwner.value;
+  filters.status = [...DEFAULT_STATUS_FILTERS];
+  filters.priority = "";
+  filters.overdue = false;
+  uatMode.value = "week";
+  const r = defaultUatRange();
+  filters.uatFrom = r.uatFrom;
+  filters.uatTo = r.uatTo;
+  colMode.value = "standard";
+  size.value = 50;
+  delete customSortOrders.module;
+  delete customSortOrders.testResult;
+  delete customSortOrders.status;
+  activeCustomSorts.value = [];
+  saveCustomSortOrders();
+  sort.value = "uatPlan";
+  order.value = "asc";
+  page.value = 1;
+  if (typeof localStorage !== "undefined") {
+    localStorage.removeItem(tasksConfigLocalKey());
+  }
+  if (authUser.value?.id) {
+    await fetch("/api/preferences/tasks", { method: "DELETE", credentials: "include" }).catch(() => undefined);
+  }
+  prefsReady.value = true;
+  backToTasksView();
+  loadScopedStats();
+  loadList();
+  ElMessage.success("已恢复默认筛选配置");
 }
 
 function hasFilter() {
@@ -766,6 +1196,7 @@ function disabledEndDate(d: Date) {
 }
 
 function onUatRangeChange() {
+  uatMode.value = !filters.uatFrom && !filters.uatTo ? "all" : "custom";
   page.value = 1;
   loadList();
 }
@@ -847,6 +1278,7 @@ function handleUserMenu(cmd: string) {
 }
 
 function openTask(t: Task) {
+  hideCellDetail();
   detail.value = t;
   Object.assign(form, {
     status: t.status,
@@ -1007,13 +1439,19 @@ const extSyncText = computed(() => {
 });
 
 async function bootstrapData(openId: string | null) {
+  prefsReady.value = false;
+  clearPendingPrefsSave();
   syncSavedMyOwnerFromStorage();
   await loadSync();
   if (!sync.value.count) await doSync();
-  await Promise.all([loadMeta(), loadStats()]);
-  if (!filters.owner && resolvedMyOwner.value) {
-    filters.owner = resolvedMyOwner.value;
-  }
+  const [, , savedConfig] = await Promise.all([
+    loadMeta(),
+    loadStats(),
+    loadTasksPreferences(),
+  ]);
+  applyTasksPreferences(savedConfig);
+  page.value = 1;
+  prefsReady.value = true;
   await Promise.all([loadScopedStats(), loadList()]);
   void loadExtSheets();
   if (openId) {
@@ -1056,11 +1494,17 @@ async function submitLogin(payload: { username: string; password: string }) {
       },
     );
     authUser.value = r.user;
+    prefsReady.value = false;
+    clearPendingPrefsSave();
     showLoginPage.value = false;
     activeView.value = "tasks";
     syncRoutePath("tasks");
+    filters.q = "";
+    filters.company = "";
     filters.owner = "";
+    filters.overdue = false;
     filters.status = [...DEFAULT_STATUS_FILTERS];
+    uatMode.value = "week";
     const uatRange = defaultUatRange();
     filters.uatFrom = uatRange.uatFrom;
     filters.uatTo = uatRange.uatTo;
@@ -1078,8 +1522,12 @@ async function submitLogin(payload: { username: string; password: string }) {
 }
 
 async function doLogout() {
+  prefsReady.value = false;
+  clearPendingPrefsSave();
   await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => undefined);
   authUser.value = null;
+  filters.q = "";
+  filters.company = "";
   filters.owner = "";
   scopedStats.value = null;
   rows.value = [];
@@ -1134,19 +1582,32 @@ async function backToLocalWorkspace() {
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") {
     statusColPopOpen.value = false;
+    activeSortPop.value = "";
+    hideCellDetail();
     if (detail.value) closeDetail();
+  }
+}
+
+function onPageHide() {
+  if (prefsReady.value && !showLoginPage.value) {
+    flushSavePreferences(true);
   }
 }
 
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
+  window.addEventListener("click", onGlobalClick);
+  window.addEventListener("pagehide", onPageHide);
   const sp = new URLSearchParams(location.search);
   if (sp.get("q")) filters.q = sp.get("q")!;
   await initSession(sp.get("open"));
 });
 
 onBeforeUnmount(() => {
+  flushSavePreferences(true);
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("click", onGlobalClick);
+  window.removeEventListener("pagehide", onPageHide);
 });
 </script>
 
@@ -1428,9 +1889,15 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="focus-actions">
-            <el-button :loading="sync.syncing" :icon="Refresh" @click="doSync">同步 WPS</el-button>
             <el-button
-              type="primary"
+              :loading="sync.syncing"
+              :icon="Refresh"
+              class="focus-sync-btn"
+              @click="doSync"
+            >
+              同步 WPS
+            </el-button>
+            <el-button
               :icon="Plus"
               class="focus-create-btn"
               @click="openCreateDialog"
@@ -1481,7 +1948,7 @@ onBeforeUnmount(() => {
             <el-input
               v-model="filters.q"
               class="search-input"
-              placeholder="搜索 功能 / 描述 / 模块 / 公司 / 处理人"
+              placeholder="搜索功能 / 描述 / 模块 / 人员"
               clearable
               @keyup.enter="page = 1; loadList()"
               @clear="page = 1; loadList()"
@@ -1518,6 +1985,88 @@ onBeforeUnmount(() => {
               />
             </div>
 
+            <div class="status-filter-wrap">
+              <span class="uat-range-label">状态</span>
+              <el-select
+                v-model="filters.status"
+                multiple
+                clearable
+                placeholder="全部状态"
+                class="status-multi-select"
+                popper-class="status-multi-popper"
+                @change="page = 1; loadList()"
+              >
+                <template #tag="{ data, deleteTag }">
+                  <div v-if="data.length" class="st-sel-tags">
+                    <span class="st-pill st-sel-chip" :class="statusBadgeClass(String(data[0].value))">
+                      <span class="ell">{{ data[0].currentLabel }}</span>
+                      <button
+                        type="button"
+                        class="st-sel-x"
+                        aria-label="移除状态"
+                        @click.stop="deleteTag($event, data[0])"
+                      >
+                        <el-icon :size="11"><Close /></el-icon>
+                      </button>
+                    </span>
+                    <el-tooltip
+                      v-if="data.length > 1"
+                      effect="light"
+                      placement="bottom"
+                      :show-arrow="false"
+                      popper-class="st-sel-tooltip"
+                    >
+                      <span class="st-sel-more">+{{ data.length - 1 }}</span>
+                      <template #content>
+                        <div class="st-sel-tip-list">
+                          <span
+                            v-for="item in data"
+                            :key="String(item.value)"
+                            class="st-pill st-pill-sm st-sel-tip-chip"
+                            :class="statusBadgeClass(String(item.value))"
+                          >
+                            <span>{{ item.currentLabel }}</span>
+                            <button
+                              type="button"
+                              class="st-sel-x"
+                              aria-label="移除状态"
+                              @click.stop="deleteTag($event, item)"
+                            >
+                              <el-icon :size="10"><Close /></el-icon>
+                            </button>
+                          </span>
+                        </div>
+                      </template>
+                    </el-tooltip>
+                  </div>
+                </template>
+                <template #header>
+                  <div class="st-pop-head">
+                    <span class="st-pop-title">已选 {{ filters.status.length }} 项</span>
+                    <div class="st-pop-ops">
+                      <button type="button" class="st-pop-btn" @click="applyDefaultStatuses">常用</button>
+                      <button
+                        type="button"
+                        class="st-pop-btn"
+                        :disabled="!filters.status.length"
+                        @click="clearStatuses()"
+                      >
+                        清空
+                      </button>
+                    </div>
+                  </div>
+                </template>
+                <el-option v-for="s in orderedStatuses" :key="s" :value="s" :label="s">
+                  <div class="st-opt-row">
+                    <span class="st-pill sel-opt-tag" :class="statusBadgeClass(s)">{{ s }}</span>
+                    <span class="st-opt-cnt" :class="{ zero: !(statusCounts[s] ?? 0) }">
+                      {{ statusCounts[s] ?? 0 }}
+                    </span>
+                  </div>
+                </el-option>
+              </el-select>
+            </div>
+
             <button
               type="button"
               class="filter-chip-btn"
@@ -1545,180 +2094,182 @@ onBeforeUnmount(() => {
             </div>
 
             <el-button v-if="hasFilter()" text @click="clearAll()">清空筛选</el-button>
+            <el-button text @click="resetDefaultView()">恢复默认</el-button>
 
             <span class="summary-meta">
-              共 {{ total }} 条 · 第 {{ page }} 页 · {{ sort }} {{ order.toUpperCase() }}
+              共 {{ total }} 条 · 第 {{ page }} 页
+              <template v-if="activeSortRules.length">
+                · 排序：{{ activeSortRules.map((r) => SORT_LABELS[r.key]).join(" › ") }}
+              </template>
             </span>
-          </div>
-
-          <!-- 状态多选筛选栏 -->
-          <div class="status-strip">
-            <span class="strip-lbl">状态筛选：</span>
-            <button
-              type="button"
-              class="st-filter-pill"
-              :class="{ on: filters.status.length === 0 }"
-              @click="clearStatuses()"
-            >
-              全部
-            </button>
-            <button
-              v-for="s in orderedStatuses"
-              :key="s"
-              type="button"
-              class="st-filter-pill"
-              :class="{ on: filters.status.includes(s) }"
-              @click="pickStatus(s)"
-            >
-              <span class="st-strip-dot" :class="statusBadgeClass(s)" />
-              <span>{{ s }}</span>
-              <span v-if="!isScoped" class="n">
-                {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
-              </span>
-            </button>
           </div>
         </section>
 
         <!-- 独立数据表格区域（列表 + 分页） -->
         <section class="tbl-card">
 
-          <div class="tbl-wrap">
+          <div class="tbl-wrap" @scroll="hideCellDetail">
             <table :class="colMode === 'standard' ? 'standard-mode' : 'full-mode'">
               <colgroup v-if="colMode === 'standard'">
-                <col style="width: 58px" />
-                <col style="width: 96px" />
-                <col style="width: 86px" />
+                <col style="width: 66px" />
+                <col style="width: 88px" />
+                <col style="width: 102px" />
                 <col style="width: 16%" />
                 <col />
-                <col style="width: 102px" />
-                <col style="width: 124px" />
-                <col style="width: 98px" />
+                <col style="width: 86px" />
                 <col style="width: 126px" />
-                <col style="width: 96px" />
+                <col style="width: 98px" />
+                <col style="width: 132px" />
+                <col style="width: 92px" />
                 <col style="width: 72px" />
-                <col style="width: 66px" />
+                <col style="width: 70px" />
               </colgroup>
               <colgroup v-else>
-                <col style="width: 58px" />
-                <col style="width: 96px" />
-                <col style="width: 86px" />
+                <col style="width: 66px" />
+                <col style="width: 88px" />
+                <col style="width: 102px" />
                 <col style="width: 14%" />
                 <col />
-                <col style="width: 102px" />
-                <col style="width: 124px" />
+                <col style="width: 86px" />
+                <col style="width: 126px" />
                 <col style="width: 150px" />
                 <col style="width: 156px" />
                 <col style="width: 98px" />
-                <col style="width: 126px" />
-                <col style="width: 88px" />
-                <col style="width: 96px" />
-                <col style="width: 88px" />
+                <col style="width: 132px" />
+                <col style="width: 94px" />
+                <col style="width: 92px" />
+                <col style="width: 84px" />
                 <col style="width: 72px" />
-                <col style="width: 66px" />
+                <col style="width: 70px" />
               </colgroup>
 
               <thead>
                 <tr>
                   <th>记录</th>
                   <th>公司</th>
-                  <th>功能模块</th>
+                  <th>
+                    <SortOrderPopover
+                      col-key="module"
+                      label="功能模块"
+                      :visible="activeSortPop === 'module'"
+                      :active="activeCustomSorts.includes('module')"
+                      :priority="customSortPriority('module')"
+                      :options="moduleSortOptions"
+                      :saved-order="customSortOrders.module"
+                      @update:visible="(v) => setSortPop('module', v)"
+                      @confirm="(ord) => applyCustomSort('module', ord)"
+                      @reset="resetCustomSort('module')"
+                    >
+                      <template #option="{ value }">
+                        <span v-if="value === EMPTY_SORT_VALUE" class="mod-tag">无模块（—）</span>
+                        <span v-else class="mod-tag" :style="moduleStyle(value)">{{ value }}</span>
+                      </template>
+                    </SortOrderPopover>
+                  </th>
                   <th>功能名称</th>
                   <th>业务描述</th>
                   <th>处理人</th>
-                  <th>测试结果</th>
+                  <th>
+                    <SortOrderPopover
+                      col-key="testResult"
+                      label="测试结果"
+                      :visible="activeSortPop === 'testResult'"
+                      :active="activeCustomSorts.includes('testResult')"
+                      :priority="customSortPriority('testResult')"
+                      :options="testResultSortOptions"
+                      :saved-order="customSortOrders.testResult"
+                      @update:visible="(v) => setSortPop('testResult', v)"
+                      @confirm="(ord) => applyCustomSort('testResult', ord)"
+                      @reset="resetCustomSort('testResult')"
+                    >
+                      <template #option="{ value }">
+                        <span v-if="value === EMPTY_SORT_VALUE" class="test-pill neutral">暂无结果（—）</span>
+                        <span v-else class="test-pill" :class="testResultClass(value)">{{ value }}</span>
+                      </template>
+                    </SortOrderPopover>
+                  </th>
                   <th v-if="colMode === 'full'">测试结果备注</th>
                   <th v-if="colMode === 'full'">原始/反馈需求</th>
                   <th>附件</th>
                   <th>
-                    <el-popover
-                      v-model:visible="statusColPopOpen"
-                      trigger="click"
-                      placement="bottom-start"
-                      :width="236"
-                      :show-arrow="false"
-                    >
-                      <template #reference>
-                        <div class="th-filter-wrap">
-                          <span>状态</span>
+                    <div class="th-filter-wrap">
+                      <SortOrderPopover
+                        col-key="status"
+                        label="状态"
+                        :visible="activeSortPop === 'status'"
+                        :active="activeCustomSorts.includes('status')"
+                        :priority="customSortPriority('status')"
+                        :options="statusSortOptions"
+                        :saved-order="customSortOrders.status"
+                        @update:visible="(v) => setSortPop('status', v)"
+                        @confirm="(ord) => applyCustomSort('status', ord)"
+                        @reset="resetCustomSort('status')"
+                      >
+                        <template #option="{ value }">
+                          <span class="st-pill st-pill-sm" :class="statusBadgeClass(value)">{{ value }}</span>
+                        </template>
+                      </SortOrderPopover>
+                      <el-popover
+                        v-model:visible="statusColPopOpen"
+                        trigger="click"
+                        placement="bottom-start"
+                        :width="236"
+                        :show-arrow="false"
+                      >
+                        <template #reference>
                           <span
                             class="funnel-btn"
                             :class="{ active: filters.status.length > 0 }"
                             title="按状态多选筛选"
+                            @click.stop
                           >
                             <el-icon :size="13"><Filter /></el-icon>
                           </span>
+                        </template>
+                        <div>
+                          <div class="col-pop-list">
+                            <label
+                              v-for="s in orderedStatuses"
+                              :key="s"
+                              class="col-pop-opt"
+                            >
+                              <input
+                                type="checkbox"
+                                :checked="filters.status.includes(s)"
+                                @change="pickStatus(s)"
+                              />
+                              <span class="st-pill st-pill-sm" :class="statusBadgeClass(s)">{{ s }}</span>
+                              <span class="pop-cnt">
+                                {{ statusCounts[s] ?? 0 }}
+                              </span>
+                            </label>
+                          </div>
+                          <div class="col-pop-foot">
+                            <el-button
+                              size="small"
+                              text
+                              :disabled="!filters.status.length"
+                              @click="clearStatuses(); statusColPopOpen = false"
+                            >
+                              清空
+                            </el-button>
+                            <el-button
+                              size="small"
+                              type="primary"
+                              @click="statusColPopOpen = false"
+                            >
+                              完成
+                            </el-button>
+                          </div>
                         </div>
-                      </template>
-                      <div>
-                        <div class="col-pop-list">
-                          <label
-                            v-for="s in orderedStatuses"
-                            :key="s"
-                            class="col-pop-opt"
-                          >
-                            <input
-                              type="checkbox"
-                              :checked="filters.status.includes(s)"
-                              @change="pickStatus(s)"
-                            />
-                            <span class="st-pill st-pill-sm" :class="statusBadgeClass(s)">{{ s }}</span>
-                            <span v-if="!isScoped" class="pop-cnt">
-                              {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
-                            </span>
-                          </label>
-                        </div>
-                        <div class="col-pop-foot">
-                          <el-button
-                            size="small"
-                            text
-                            :disabled="!filters.status.length"
-                            @click="clearStatuses(); statusColPopOpen = false"
-                          >
-                            清空
-                          </el-button>
-                          <el-button
-                            size="small"
-                            type="primary"
-                            @click="statusColPopOpen = false"
-                          >
-                            完成
-                          </el-button>
-                        </div>
-                      </div>
-                    </el-popover>
+                      </el-popover>
+                    </div>
                   </th>
-                  <th v-if="colMode === 'full'" class="srt" @click="toggleSort('openedAt')">
-                    <span class="th-sort">
-                      <span>记录日期</span>
-                      <el-icon :size="12">
-                        <CaretTop v-if="sort === 'openedAt' && order === 'asc'" />
-                        <CaretBottom v-else-if="sort === 'openedAt' && order === 'desc'" />
-                        <DCaret v-else />
-                      </el-icon>
-                    </span>
-                  </th>
-                  <th class="srt" @click="toggleSort('uatPlan')">
-                    <span class="th-sort">
-                      <span>计划UAT</span>
-                      <el-icon :size="12">
-                        <CaretTop v-if="sort === 'uatPlan' && order === 'asc'" />
-                        <CaretBottom v-else-if="sort === 'uatPlan' && order === 'desc'" />
-                        <DCaret v-else />
-                      </el-icon>
-                    </span>
-                  </th>
+                  <th v-if="colMode === 'full'">记录日期</th>
+                  <th>计划UAT</th>
                   <th v-if="colMode === 'full'">发版</th>
                   <th>类型</th>
-                  <th class="srt" @click="toggleSort('priority')">
-                    <span class="th-sort">
-                      <span>优先级</span>
-                      <el-icon :size="12">
-                        <CaretTop v-if="sort === 'priority' && order === 'asc'" />
-                        <CaretBottom v-else-if="sort === 'priority' && order === 'desc'" />
-                        <DCaret v-else />
-                      </el-icon>
-                    </span>
-                  </th>
+                  <th>优先级</th>
                 </tr>
               </thead>
 
@@ -1731,7 +2282,7 @@ onBeforeUnmount(() => {
                     'susp-row': isSuspendedStatus(t.status),
                     selected: detail?.id === t.id,
                   }"
-                  @click="openTask(t)"
+                  @dblclick="openTask(t)"
                 >
                   <td class="cell-id">#{{ t.id }}</td>
                   <td>
@@ -1757,18 +2308,17 @@ onBeforeUnmount(() => {
                     <span v-else class="muted">—</span>
                   </td>
                   <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
-                  <td><div class="desc-single" :title="t.description">{{ t.description || "—" }}</div></td>
+                  <td>
+                    <div
+                      class="desc-clamp"
+                      :class="{ active: cellDetail.visible && cellDetail.rowId === t.id }"
+                      @click="toggleCellDetail($event, t.id, t.description)"
+                    >
+                      {{ t.description || "—" }}
+                    </div>
+                  </td>
                   <td>
                     <span v-if="t.ownerProduct" class="person-cell" :title="t.ownerProduct">
-                      <span
-                        class="person-av"
-                        :style="{
-                          background: avatarStyle(t.ownerProduct).bg,
-                          color: avatarStyle(t.ownerProduct).fg,
-                        }"
-                      >
-                        {{ t.ownerProduct.slice(0, 1) }}
-                      </span>
                       <span class="ell">{{ t.ownerProduct }}</span>
                     </span>
                     <span v-else class="unassigned">未指派</span>
@@ -1893,20 +2443,43 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <!-- 右侧滑出详情 / 编辑抽屉（支持遮罩点击与 Esc 关闭） -->
-    <div v-if="detail" class="drawer-backdrop" @click="closeDetail">
-      <aside class="drawer" @click.stop>
+    <!-- 单击超出 3 行业务描述展开的全文浮层（双击行打开右侧详情） -->
+    <div
+      v-if="cellDetail.visible"
+      class="cell-full-pop"
+      :class="{ 'place-top': cellDetail.placeTop }"
+      :style="{ left: `${cellDetail.left}px`, top: `${cellDetail.top}px` }"
+      @click.stop
+    >
+      <div class="cell-full-head">
+        <span>#{{ cellDetail.rowId }} · 业务描述全文</span>
+        <button type="button" class="cell-full-close" aria-label="关闭" @click="hideCellDetail">
+          <el-icon :size="13"><Close /></el-icon>
+        </button>
+      </div>
+      <div class="cell-full-body">{{ cellDetail.text }}</div>
+    </div>
+
+    <!-- 居中详情 / 编辑弹窗（支持遮罩点击与 Esc 关闭） -->
+    <div v-if="detail" class="detail-backdrop" @click="closeDetail">
+      <section class="detail-modal" role="dialog" aria-modal="true" @click.stop>
         <div class="d-head">
-          <div class="k">
-            <span>#{{ detail.id }}</span>
-            <span>·</span>
-            <span>{{ detail.company }} / {{ detail.module || "—" }}</span>
-            <span v-if="(detail.overdueDays ?? 0) > 0" class="late-badge">
-              已逾期 {{ detail.overdueDays }} 天
+          <div class="d-head-top">
+            <span class="d-id-chip">#{{ detail.id }}</span>
+            <span
+              v-if="detail.company"
+              class="co-pill"
+              :style="{ backgroundColor: companyColor(detail.company) }"
+            >
+              {{ detail.company }}
             </span>
-          </div>
-          <h3>{{ detail.feature }}</h3>
-          <div class="d-head-badges">
+            <span
+              v-if="detail.module"
+              class="mod-tag"
+              :style="moduleStyle(detail.module)"
+            >
+              {{ detail.module }}
+            </span>
             <span class="st-pill" :class="statusBadgeClass(detail.status)">
               {{ detail.status }}
             </span>
@@ -1915,96 +2488,230 @@ onBeforeUnmount(() => {
             <span v-if="detail.releaseKind" class="rel-pill" :class="releaseKindClass(detail.releaseKind)">
               {{ detail.releaseKind }}
             </span>
+            <span v-if="(detail.overdueDays ?? 0) > 0" class="late-badge">
+              已逾期 {{ detail.overdueDays }} 天
+            </span>
           </div>
-          <button class="d-close" type="button" aria-label="关闭抽屉" @click="closeDetail">
+          <h3>{{ detail.feature }}</h3>
+          <button class="d-close" type="button" aria-label="关闭弹窗" @click="closeDetail">
             <el-icon :size="15"><Close /></el-icon>
           </button>
         </div>
 
-        <div class="d-body">
-          <div class="dsec">可改字段（直接写回 WPS）</div>
-          <div class="field">
-            <span class="fk">状态</span>
-            <el-select v-model="form.status">
-              <el-option v-for="s in meta.statuses" :key="s" :value="s" :label="s" />
-            </el-select>
-          </div>
-          <div class="field">
-            <span class="fk">优先级</span>
-            <el-select v-model="form.priority">
-              <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p" />
-            </el-select>
-          </div>
-          <div class="field">
-            <span class="fk">类型</span>
-            <el-select v-model="form.type">
-              <el-option v-for="t in meta.types" :key="t" :value="t" :label="t" />
-            </el-select>
-          </div>
-          <div class="field">
-            <span class="fk">模块</span>
-            <el-select v-model="form.module">
-              <el-option v-for="m in meta.modules" :key="m" :value="m" :label="m" />
-            </el-select>
-          </div>
-          <div class="field">
-            <span class="fk">功能</span>
-            <el-input v-model="form.feature" />
-          </div>
-          <div class="field align-top">
-            <span class="fk">描述</span>
-            <el-input v-model="form.description" type="textarea" :rows="3" />
-          </div>
-          <div class="field">
-            <span class="fk">计划UAT</span>
-            <el-input v-model="form.uatPlan" placeholder="YYYY-MM-DD" />
+        <div class="d-workspace">
+          <div class="d-main">
+            <div class="dsec dsec-first">核心需求与描述（可改写回 WPS）</div>
+
+            <div class="d-field-block">
+              <label class="d-lbl">功能名称</label>
+              <el-input v-model="form.feature" class="d-feature-input" placeholder="输入功能名称" />
+            </div>
+
+            <div class="d-field-block">
+              <label class="d-lbl">业务描述</label>
+              <el-input
+                v-model="form.description"
+                type="textarea"
+                :rows="5"
+                placeholder="输入业务描述与菜单/路径说明"
+              />
+            </div>
+
+            <div class="dsec">状态与排期属性</div>
+            <div class="d-fields-3">
+              <div class="d-field-block">
+                <label class="d-lbl">状态</label>
+                <el-select v-model="form.status">
+                  <template #label="{ value }">
+                    <span class="st-pill sel-tag" :class="statusBadgeClass(String(value ?? ''))">
+                      {{ value }}
+                    </span>
+                  </template>
+                  <el-option v-for="s in orderedStatuses" :key="s" :value="s" :label="s">
+                    <span class="st-pill sel-opt-tag" :class="statusBadgeClass(s)">{{ s }}</span>
+                  </el-option>
+                </el-select>
+              </div>
+              <div class="d-field-block">
+                <label class="d-lbl">优先级</label>
+                <el-select v-model="form.priority">
+                  <template #label="{ value }">
+                    <span class="pri sel-tag" :class="String(value ?? '')">{{ value }}</span>
+                  </template>
+                  <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p">
+                    <span class="pri sel-opt-tag" :class="p">{{ p }}</span>
+                  </el-option>
+                </el-select>
+              </div>
+              <div class="d-field-block">
+                <label class="d-lbl">计划UAT</label>
+                <el-date-picker
+                  v-model="form.uatPlan"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  placeholder="选择日期"
+                  clearable
+                  style="width: 100%"
+                  @change="form.uatPlan = form.uatPlan || ''"
+                />
+              </div>
+            </div>
+
+            <div class="d-fields-2">
+              <div class="d-field-block">
+                <label class="d-lbl">功能模块</label>
+                <el-select v-model="form.module" filterable allow-create>
+                  <template #label="{ value }">
+                    <span class="mod-tag sel-tag" :style="moduleStyle(String(value ?? ''))">
+                      {{ value }}
+                    </span>
+                  </template>
+                  <el-option v-for="m in meta.modules" :key="m" :value="m" :label="m">
+                    <span class="mod-tag sel-opt-tag" :style="moduleStyle(m)">{{ m }}</span>
+                  </el-option>
+                </el-select>
+              </div>
+              <div class="d-field-block">
+                <label class="d-lbl">任务类型</label>
+                <el-select v-model="form.type">
+                  <template #label="{ value }">
+                    <span class="type-tag sel-tag" :class="typeClass(String(value ?? ''))">
+                      {{ value }}
+                    </span>
+                  </template>
+                  <el-option v-for="t in meta.types" :key="t" :value="t" :label="t">
+                    <span class="type-tag sel-opt-tag" :class="typeClass(t)">{{ t }}</span>
+                  </el-option>
+                </el-select>
+              </div>
+            </div>
+
+            <div class="dsec">附件（{{ attCount(detail) }}）</div>
+            <div v-if="attCount(detail)" class="att-grid">
+              <el-image
+                v-for="(a, i) in detail.attachments"
+                :key="a.uploadId"
+                class="att-big"
+                :src="`/api/att/${a.uploadId}`"
+                :preview-src-list="imgs(detail)"
+                :initial-index="i"
+                preview-teleported
+                fit="cover"
+              >
+                <template #error>
+                  <div class="att-file">
+                    <el-icon :size="18" style="margin-bottom: 4px"><Document /></el-icon>
+                    <span>{{ a.name }}</span>
+                  </div>
+                </template>
+              </el-image>
+            </div>
+            <div v-else class="d-empty-att">暂无附件</div>
           </div>
 
-          <div class="dsec">WPS 原样字段（只读）</div>
-          <div class="lock">
-            <div class="field"><span class="fk">平台</span><span class="fv">{{ detail.platform || "—" }}</span></div>
-            <div class="field"><span class="fk">发版类型</span><span class="fv">{{ detail.releaseKind || "—" }}</span></div>
-            <div class="field"><span class="fk">正式发版</span><span class="fv mono">{{ detail.releaseActual || "—" }}</span></div>
-            <div class="field"><span class="fk">产品</span><span class="fv">{{ detail.ownerProduct || "未指派" }}</span></div>
-            <div class="field"><span class="fk">后端</span><span class="fv">{{ detail.ownerBackend || "—" }}</span></div>
-            <div class="field"><span class="fk">前端</span><span class="fv">{{ detail.ownerFrontend || "—" }}</span></div>
-            <div class="field"><span class="fk">测试</span><span class="fv">{{ detail.ownerTest || "—" }}</span></div>
-            <div class="field"><span class="fk">测试结果备注</span><span class="fv">{{ detail.testResultRemark || "—" }}</span></div>
-            <div class="field"><span class="fk">测试结果</span><span class="fv">{{ detail.testResult || "—" }}</span></div>
-            <div class="field"><span class="fk">进度</span><span class="fv">{{ detail.progressText || "—" }}</span></div>
-            <div class="field"><span class="fk">企业</span><span class="fv">{{ detail.companyAll }}</span></div>
-          </div>
-          <p class="note">保存时先做 dry-run 展示 diff，确认后才写 WPS；写成功后回读该记录覆盖本地缓存。</p>
-
-          <div class="dsec">附件（{{ attCount(detail) }}）</div>
-          <div v-if="attCount(detail)" class="att-grid">
-            <el-image
-              v-for="(a, i) in detail.attachments"
-              :key="a.uploadId"
-              class="att-big"
-              :src="`/api/att/${a.uploadId}`"
-              :preview-src-list="imgs(detail)"
-              :initial-index="i"
-              preview-teleported
-              fit="cover"
-            >
-              <template #error>
-                <div class="att-file">
-                  <el-icon :size="18" style="margin-bottom: 4px"><Document /></el-icon>
-                  <span>{{ a.name }}</span>
+          <aside class="d-side">
+            <div class="d-side-card">
+              <div class="d-side-title">测试与验收</div>
+              <div class="d-kv">
+                <span class="dk">测试结果</span>
+                <span class="dv">
+                  <span
+                    v-if="detail.testResult"
+                    class="test-pill"
+                    :class="testResultClass(detail.testResult)"
+                  >
+                    {{ detail.testResult }}
+                  </span>
+                  <span v-else class="muted">未测试</span>
+                </span>
+              </div>
+              <div class="d-side-remark">
+                <span class="dk">测试备注</span>
+                <div class="d-side-box" :class="{ empty: !detail.testResultRemark }">
+                  {{ detail.testResultRemark || "无备注" }}
                 </div>
-              </template>
-            </el-image>
-          </div>
-          <div v-else class="muted" style="font-size: 13px">无附件</div>
+              </div>
+              <div v-if="detail.sourceText" class="d-side-remark">
+                <span class="dk">原始 / 反馈需求</span>
+                <div class="d-side-box d-side-scroll">{{ detail.sourceText }}</div>
+              </div>
+            </div>
+
+            <div class="d-side-card">
+              <div class="d-side-title">负责团队</div>
+              <div class="d-owner-list">
+                <div
+                  v-for="item in [
+                    { role: '产品', name: detail.ownerProduct },
+                    { role: '后端', name: detail.ownerBackend },
+                    { role: '前端', name: detail.ownerFrontend },
+                    { role: '测试', name: detail.ownerTest },
+                  ]"
+                  :key="item.role"
+                  class="d-owner-row"
+                >
+                  <span class="dk">{{ item.role }}</span>
+                  <span v-if="item.name" class="person-cell">
+                    <span
+                      class="person-av d-av-sm"
+                      :style="{
+                        background: avatarStyle(item.name).bg,
+                        color: avatarStyle(item.name).fg,
+                      }"
+                    >
+                      {{ item.name.slice(0, 1) }}
+                    </span>
+                    <span class="d-owner-name">{{ item.name }}</span>
+                  </span>
+                  <span v-else class="unassigned">未指派</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-side-card">
+              <div class="d-side-title">时间与发版</div>
+              <div class="d-kv">
+                <span class="dk">记录日期</span>
+                <span class="dv mono">{{ detail.openedAt || "—" }}</span>
+              </div>
+              <div class="d-kv">
+                <span class="dk">正式发版</span>
+                <span class="dv mono">{{ detail.releaseActual || "—" }}</span>
+              </div>
+              <div class="d-kv">
+                <span class="dk">发版类型</span>
+                <span class="dv">
+                  <span v-if="detail.releaseKind" class="rel-pill" :class="releaseKindClass(detail.releaseKind)">
+                    {{ detail.releaseKind }}
+                  </span>
+                  <span v-else class="muted">—</span>
+                </span>
+              </div>
+              <div class="d-kv">
+                <span class="dk">产品进度</span>
+                <span class="dv">{{ detail.progressText || "—" }}</span>
+              </div>
+              <div class="d-kv">
+                <span class="dk">适用平台</span>
+                <span class="dv">{{ detail.platform || "—" }}</span>
+              </div>
+              <div class="d-kv">
+                <span class="dk">所属企业</span>
+                <span class="dv">{{ detail.companyAll || detail.company || "—" }}</span>
+              </div>
+            </div>
+          </aside>
         </div>
 
         <div class="d-foot">
-          <el-button type="primary" :loading="saving" @click="saveTask">保存（先看 diff）</el-button>
-          <el-button @click="suspendTask">挂起</el-button>
-          <el-button text style="margin-left: auto" @click="closeDetail">关闭</el-button>
+          <span class="d-foot-note">保存时先做 dry-run 展示 diff，确认后再写回 WPS 并更新本地缓存</span>
+          <div class="d-foot-actions">
+            <el-button @click="suspendTask">挂起</el-button>
+            <el-button @click="closeDetail">关闭</el-button>
+            <el-button type="primary" :loading="saving" @click="saveTask">保存（先看 diff）</el-button>
+          </div>
         </div>
-      </aside>
+      </section>
     </div>
 
     <!-- 选择“我的身份”弹窗 -->
@@ -2037,7 +2744,14 @@ onBeforeUnmount(() => {
       <div class="field">
         <span class="fk">公司</span>
         <el-select v-model="createForm.company" filterable allow-create>
-          <el-option v-for="c in meta.companies" :key="c" :value="c" :label="c" />
+          <template #label="{ value }">
+            <span class="co-pill sel-tag" :style="{ backgroundColor: companyColor(String(value ?? '')) }">
+              {{ value }}
+            </span>
+          </template>
+          <el-option v-for="c in meta.companies" :key="c" :value="c" :label="c">
+            <span class="co-pill sel-opt-tag" :style="{ backgroundColor: companyColor(c) }">{{ c }}</span>
+          </el-option>
         </el-select>
       </div>
       <div class="field">
@@ -2047,31 +2761,59 @@ onBeforeUnmount(() => {
       <div class="field">
         <span class="fk">模块</span>
         <el-select v-model="createForm.module" filterable allow-create>
-          <el-option v-for="m in meta.modules" :key="m" :value="m" :label="m" />
+          <template #label="{ value }">
+            <span class="mod-tag sel-tag" :style="moduleStyle(String(value ?? ''))">{{ value }}</span>
+          </template>
+          <el-option v-for="m in meta.modules" :key="m" :value="m" :label="m">
+            <span class="mod-tag sel-opt-tag" :style="moduleStyle(m)">{{ m }}</span>
+          </el-option>
         </el-select>
       </div>
       <div class="create-grid-2">
         <div class="field">
           <span class="fk">状态</span>
           <el-select v-model="createForm.status">
-            <el-option v-for="s in meta.statuses" :key="s" :value="s" :label="s" />
+            <template #label="{ value }">
+              <span class="st-pill sel-tag" :class="statusBadgeClass(String(value ?? ''))">{{ value }}</span>
+            </template>
+            <el-option v-for="s in orderedStatuses" :key="s" :value="s" :label="s">
+              <span class="st-pill sel-opt-tag" :class="statusBadgeClass(s)">{{ s }}</span>
+            </el-option>
           </el-select>
         </div>
         <div class="field">
           <span class="fk">类型</span>
           <el-select v-model="createForm.type">
-            <el-option v-for="t in meta.types" :key="t" :value="t" :label="t" />
+            <template #label="{ value }">
+              <span class="type-tag sel-tag" :class="typeClass(String(value ?? ''))">{{ value }}</span>
+            </template>
+            <el-option v-for="t in meta.types" :key="t" :value="t" :label="t">
+              <span class="type-tag sel-opt-tag" :class="typeClass(t)">{{ t }}</span>
+            </el-option>
           </el-select>
         </div>
         <div class="field">
           <span class="fk">优先级</span>
           <el-select v-model="createForm.priority">
-            <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p" />
+            <template #label="{ value }">
+              <span class="pri sel-tag" :class="String(value ?? '')">{{ value }}</span>
+            </template>
+            <el-option v-for="p in meta.priorities" :key="p" :value="p" :label="p">
+              <span class="pri sel-opt-tag" :class="p">{{ p }}</span>
+            </el-option>
           </el-select>
         </div>
         <div class="field">
           <span class="fk">计划UAT</span>
-          <el-input v-model="createForm.uatPlan" placeholder="YYYY-MM-DD" />
+          <el-date-picker
+            v-model="createForm.uatPlan"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            clearable
+            style="width: 100%"
+            @change="createForm.uatPlan = createForm.uatPlan || ''"
+          />
         </div>
       </div>
 

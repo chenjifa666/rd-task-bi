@@ -146,6 +146,93 @@ export class KdocsService implements KdocsAdapter {
     return all;
   }
 
+  /** 单遍 compound 拉取：同时获取文本字段、附件 uploadId 与负责人 wpsUserId */
+  async listRecordsCompound(
+    pageSize = 1000,
+    sheetId = ENV.kdocsSheet,
+  ): Promise<{
+    items: Array<{
+      wpsRecordId: string;
+      fields: Record<string, unknown>;
+      attachments: AttachmentRef[];
+    }>;
+    contacts: Record<string, string>;
+  }> {
+    const fileId = this.requireFileId();
+    const items: Array<{
+      wpsRecordId: string;
+      fields: Record<string, unknown>;
+      attachments: AttachmentRef[];
+    }> = [];
+    const contacts: Record<string, string> = {};
+    const contactCols = new Set(["产品负责人", "后端负责人", "前端负责人", "测试人员", "提出人"]);
+
+    const collectContact = (val: unknown) => {
+      if (!val) return;
+      if (Array.isArray(val)) {
+        for (const item of val) collectContact(item);
+        return;
+      }
+      if (typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const id = String(obj.id ?? "").trim();
+        const name = String(obj.nickName ?? obj.name ?? "").trim();
+        if (id && name) contacts[name] = id;
+      }
+    };
+
+    let offset = "";
+    for (let page = 0; page < 60; page++) {
+      const data = await this.enqueue(() =>
+        this.call({
+          command: "list-records",
+          file_id: fileId,
+          sheet_id: sheetId,
+          page_size: pageSize,
+          offset,
+          text_value: "compound",
+        }),
+      );
+      const det = data?.detail ?? {};
+      const records: Array<{ id: string; fields?: Record<string, unknown> }> = det.records ?? [];
+      for (const rec of records) {
+        const rawFields = rec.fields ?? {};
+        const textFields: Record<string, unknown> = {};
+        let attachments: AttachmentRef[] = [];
+
+        for (const [col, cell] of Object.entries(rawFields)) {
+          if (cell && typeof cell === "object" && "text" in cell) {
+            const compound = cell as { text?: unknown; value?: unknown };
+            textFields[col] = compound.text ?? "";
+            if (contactCols.has(col)) {
+              collectContact(compound.value);
+            } else if (col === "附件" && Array.isArray(compound.value)) {
+              attachments = compound.value
+                .map((a: any) => ({
+                  name: String(a?.fileName ?? ""),
+                  type: String(a?.type ?? ""),
+                  size: Number(a?.size ?? 0),
+                  uploadId: String(a?.uploadId ?? ""),
+                }))
+                .filter((a) => a.uploadId);
+            }
+          } else {
+            textFields[col] = cell;
+          }
+        }
+
+        items.push({
+          wpsRecordId: rec.id,
+          fields: textFields,
+          attachments,
+        });
+      }
+      offset = det.offset ?? "";
+      if (!offset || records.length === 0) break;
+    }
+    return { items, contacts };
+  }
+
   async updateRecord(
     recordId: string,
     fields: Record<string, unknown>,

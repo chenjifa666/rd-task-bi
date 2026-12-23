@@ -26,10 +26,28 @@ export class StatsService {
     };
   }
 
-  async overview(user?: AuthUser) {
+  async overview(user?: AuthUser, q?: Record<string, unknown>) {
+    const where: Prisma.TaskWhereInput = {
+      deletedAt: null,
+      ...this.scopeWhere(user),
+    };
+    if (typeof q?.company === "string" && q.company) {
+      where.companyDisplay = q.company;
+    }
+    if (typeof q?.owner === "string" && q.owner) {
+      const owner = q.owner;
+      where.OR = [
+        { ownerProductDisplay: owner },
+        { ownerBackendDisplay: owner },
+        { ownerFrontendDisplay: owner },
+        { ownerTestDisplay: owner },
+        { owners: { some: { person: { name: owner } } } },
+      ];
+    }
+
     const [rows, lastSuccess] = await Promise.all([
       this.prisma.task.findMany({
-        where: { deletedAt: null, ...this.scopeWhere(user) },
+        where,
         select: {
           statusDisplay: true,
           uatPlan: true,

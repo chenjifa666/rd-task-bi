@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from "@nestjs/common";
@@ -86,6 +87,32 @@ export class AuthController {
     @CurrentUser() user?: AuthUser,
   ) {
     return this.authService.revokeMyApiKey(user?.id ?? 0, id);
+  }
+
+  @Get("preferences/:pageKey")
+  getViewConfig(
+    @Param("pageKey") pageKey: string,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.getViewConfig(user?.id ?? 0, pageKey);
+  }
+
+  @Put("preferences/:pageKey")
+  @HttpCode(200)
+  saveViewConfig(
+    @Param("pageKey") pageKey: string,
+    @Body() body: unknown,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.saveViewConfig(user?.id ?? 0, pageKey, body);
+  }
+
+  @Delete("preferences/:pageKey")
+  deleteViewConfig(
+    @Param("pageKey") pageKey: string,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.authService.deleteViewConfig(user?.id ?? 0, pageKey);
   }
 
   @Get("audit")

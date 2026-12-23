@@ -16,7 +16,9 @@ import {
   ChangePasswordBodySchema,
   CreateApiKeySchema,
   LoginBodySchema,
+  TasksViewConfigSchema,
   UpdateProfileBodySchema,
+  ViewConfigPageKeySchema,
 } from "@immp/shared";
 import type { AuthUser } from "../common/auth.decorators";
 import { ENV } from "../config/env";
@@ -404,6 +406,84 @@ export class AuthService {
       });
     }
     return { ok: true, id: keyId };
+  }
+
+  async getViewConfig(userId: number, rawPageKey: string) {
+    const keyParsed = ViewConfigPageKeySchema.safeParse(rawPageKey);
+    if (!keyParsed.success) {
+      throw new BadRequestException("不支持的页面配置标识");
+    }
+    const pageKey = keyParsed.data;
+    if (!userId) {
+      return { pageKey, config: null, updatedAt: null, persisted: false };
+    }
+    const row = await this.prisma.userViewConfig.findUnique({
+      where: { userId_pageKey: { userId, pageKey } },
+    });
+    if (!row) {
+      return { pageKey, config: null, updatedAt: null, persisted: true };
+    }
+    const parsed = TasksViewConfigSchema.safeParse(row.configJson);
+    return {
+      pageKey,
+      config: parsed.success ? parsed.data : null,
+      updatedAt: row.updatedAt,
+      persisted: true,
+    };
+  }
+
+  async saveViewConfig(userId: number, rawPageKey: string, rawBody: unknown) {
+    const keyParsed = ViewConfigPageKeySchema.safeParse(rawPageKey);
+    if (!keyParsed.success) {
+      throw new BadRequestException("不支持的页面配置标识");
+    }
+    const pageKey = keyParsed.data;
+    const candidate =
+      rawBody && typeof rawBody === "object" && "config" in rawBody
+        ? (rawBody as { config: unknown }).config
+        : rawBody;
+    const parsed = TasksViewConfigSchema.safeParse(candidate);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join("; "),
+      );
+    }
+    const config = parsed.data;
+    if (!userId) {
+      return { pageKey, config, updatedAt: null, persisted: false };
+    }
+    const saved = await this.prisma.userViewConfig.upsert({
+      where: { userId_pageKey: { userId, pageKey } },
+      create: {
+        userId,
+        pageKey,
+        configJson: config,
+      },
+      update: {
+        configJson: config,
+      },
+    });
+    return {
+      pageKey,
+      config,
+      updatedAt: saved.updatedAt,
+      persisted: true,
+    };
+  }
+
+  async deleteViewConfig(userId: number, rawPageKey: string) {
+    const keyParsed = ViewConfigPageKeySchema.safeParse(rawPageKey);
+    if (!keyParsed.success) {
+      throw new BadRequestException("不支持的页面配置标识");
+    }
+    const pageKey = keyParsed.data;
+    if (!userId) {
+      return { ok: true, pageKey, persisted: false };
+    }
+    await this.prisma.userViewConfig.deleteMany({
+      where: { userId, pageKey },
+    });
+    return { ok: true, pageKey, persisted: true };
   }
 
   async listAudit(params: { taskId?: string; actor?: string; page?: number; size?: number }) {

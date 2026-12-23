@@ -439,6 +439,7 @@ watch(
   padding: 14px 16px;
   background: var(--danger-tint);
   border: 1px solid var(--danger-border);
+  border-radius: 6px;
   color: var(--danger);
   font-size: 13px;
   flex: 1;
@@ -483,13 +484,13 @@ watch(
 }
 .sheet-thead th {
   text-align: left;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink);
   background: var(--surface);
   border-right: 1px solid #eef2f6;
   border-bottom: 1px solid var(--border);
-  padding: 9px 10px;
+  padding: 10px 10px;
   white-space: pre-wrap;
   word-break: break-word;
   font-variant-numeric: tabular-nums;
@@ -575,6 +576,7 @@ watch(
   display: inline-block;
   padding: 1px 7px;
   border: 1px solid var(--border);
+  border-radius: 4px;
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 11.5px;

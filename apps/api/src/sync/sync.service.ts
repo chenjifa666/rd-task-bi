@@ -60,7 +60,7 @@ export class SyncService {
   @Cron(ENV.syncCron, { timeZone: "Asia/Shanghai" })
   async scheduledSync() {
     if (!ENV.syncEnabled) return;
-    this.logger.log("触发定时全量同步...");
+    this.logger.log("触发定时增量同步...");
     try {
       await this.runLiveSync("SCHEDULE", true);
     } catch (err) {
@@ -166,43 +166,47 @@ export class SyncService {
   ): Promise<SyncResult> {
     const started = Date.now();
     try {
-      const records = await this.kdocs.listRecords(200, ENV.kdocsSheet);
-      let attMap: Record<string, AttachmentRef[]> = {};
-      let contactMap: Record<string, string> = {};
-      try {
-        const meta = await this.kdocs.listOriginalMeta(ENV.kdocsSheet);
-        attMap = meta.attachments;
-        contactMap = meta.contacts;
-      } catch (e) {
-        this.logger.warn(`原始元数据拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
-      }
-      try {
-        const collabMap = await this.kdocs.listCollaborators();
-        for (const [name, userId] of Object.entries(collabMap)) {
-          if (!contactMap[name]) contactMap[name] = userId;
-        }
-      } catch (e) {
-        this.logger.warn(`文档协作者列表拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
-      }
+      const { items, contacts: contactMap } = await this.kdocs.listRecordsCompound(
+        1000,
+        ENV.kdocsSheet,
+      );
 
-      const items = records.map((r) => ({
-        wpsRecordId: r.id,
-        fields: r.fields ?? {},
-        attachments: attMap[r.id] ?? [],
-      }));
+      const missingUserIdCount = await this.prisma.person.count({
+        where: { wpsUserId: null },
+      });
+      if (missingUserIdCount > 0) {
+        try {
+          const collabMap = await this.kdocs.listCollaborators();
+          for (const [name, userId] of Object.entries(collabMap)) {
+            if (!contactMap[name]) contactMap[name] = userId;
+          }
+        } catch (e) {
+          this.logger.warn(`文档协作者列表拉取失败（非致命）: ${(e as Error)?.message ?? e}`);
+        }
+      }
 
       const res = await this.ingestOdsAndNormalize(runId, items, {
-        markMissingAsDeleted: true,
+        markMissingAsDeleted: false,
+        onlyChangedToDwd: true,
         actor: "system:sync",
         source: "sync",
       });
 
-      for (const [name, wpsUserId] of Object.entries(contactMap)) {
-        await this.prisma.person.upsert({
-          where: { name },
-          create: { name, wpsUserId },
-          update: { wpsUserId },
+      if (Object.keys(contactMap).length) {
+        const existingPeople = await this.prisma.person.findMany({
+          select: { name: true, wpsUserId: true },
         });
+        const existingUserIdByName = new Map(
+          existingPeople.map((p) => [p.name, p.wpsUserId]),
+        );
+        for (const [name, wpsUserId] of Object.entries(contactMap)) {
+          if (existingUserIdByName.get(name) === wpsUserId) continue;
+          await this.prisma.person.upsert({
+            where: { name },
+            create: { name, wpsUserId },
+            update: { wpsUserId },
+          });
+        }
       }
       const seconds = Number(((Date.now() - started) / 1000).toFixed(1));
       const finishedAt = new Date();
@@ -444,7 +448,12 @@ export class SyncService {
       fields: Record<string, unknown>;
       attachments: AttachmentRef[];
     }>,
-    opts: { markMissingAsDeleted: boolean; actor: string; source: string },
+    opts: {
+      markMissingAsDeleted: boolean;
+      onlyChangedToDwd?: boolean;
+      actor: string;
+      source: string;
+    },
   ) {
     const now = new Date();
     const existingOds = await this.prisma.wpsSyncRecord.findMany({
@@ -453,6 +462,8 @@ export class SyncService {
     });
     const existingMap = new Map(existingOds.map((r) => [r.wpsRecordId, r]));
     const seenIds = new Set<string>();
+    const changedOdsIds: number[] = [];
+    const unchangedOdsIds: number[] = [];
 
     for (const item of items) {
       seenIds.add(item.wpsRecordId);
@@ -467,7 +478,7 @@ export class SyncService {
 
       const prev = existingMap.get(item.wpsRecordId);
       if (!prev) {
-        await this.prisma.wpsSyncRecord.create({
+        const created = await this.prisma.wpsSyncRecord.create({
           data: {
             sheetId: ENV.kdocsSheet,
             wpsRecordId: item.wpsRecordId,
@@ -479,7 +490,9 @@ export class SyncService {
             lastSyncRunId: runId,
             isDeleted: false,
           },
+          select: { id: true },
         });
+        changedOdsIds.push(created.id);
       } else if (prev.rawHash !== rawHash || prev.isDeleted) {
         await this.prisma.wpsSyncRecord.update({
           where: { id: prev.id },
@@ -493,12 +506,18 @@ export class SyncService {
             deletedAt: null,
           },
         });
+        changedOdsIds.push(prev.id);
       } else {
-        await this.prisma.wpsSyncRecord.update({
-          where: { id: prev.id },
-          data: { lastSeenAt: now, lastSyncRunId: runId },
-        });
+        unchangedOdsIds.push(prev.id);
       }
+    }
+
+    for (let i = 0; i < unchangedOdsIds.length; i += 500) {
+      const chunk = unchangedOdsIds.slice(i, i + 500);
+      await this.prisma.wpsSyncRecord.updateMany({
+        where: { id: { in: chunk } },
+        data: { lastSeenAt: now, lastSyncRunId: runId },
+      });
     }
 
     if (opts.markMissingAsDeleted) {
@@ -510,7 +529,32 @@ export class SyncService {
           where: { id: { in: missingIds } },
           data: { isDeleted: true, deletedAt: now, lastSyncRunId: runId },
         });
+        changedOdsIds.push(...missingIds);
       }
+    }
+
+    if (opts.onlyChangedToDwd) {
+      if (!changedOdsIds.length) {
+        return {
+          created: 0,
+          updated: 0,
+          skipped: items.length,
+          deleted: 0,
+          warnings: [] as string[],
+        };
+      }
+      const changedOdsRows = await this.prisma.wpsSyncRecord.findMany({
+        where: { id: { in: changedOdsIds } },
+        orderBy: { id: "asc" },
+      });
+      const res = await this.normalizeRecords(changedOdsRows, {
+        actor: opts.actor,
+        source: opts.source,
+      });
+      return {
+        ...res,
+        skipped: unchangedOdsIds.length + res.skipped,
+      };
     }
 
     const odsRows = await this.prisma.wpsSyncRecord.findMany({

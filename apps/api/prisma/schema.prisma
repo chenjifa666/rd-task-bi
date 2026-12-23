@@ -280,10 +280,25 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  companies UserCompany[]
-  apiKeys   ApiKey[]
+  companies   UserCompany[]
+  apiKeys     ApiKey[]
+  viewConfigs UserViewConfig[]
 
   @@map("users")
+}
+
+model UserViewConfig {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  pageKey    String   @map("page_key") @db.VarChar(64)
+  configJson Json     @map("config_json")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pageKey])
+  @@map("user_view_configs")
 }
 
 model UserCompany {
