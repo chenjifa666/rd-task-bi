@@ -340,7 +340,19 @@ export class TasksService {
     candidates.sort((a, b) => {
       const av = sortVal(a);
       const bv = sortVal(b);
-      if (av === bv) return 0;
+      if (av === bv) {
+        const oa = fmtDate(a.openedAt) ?? "";
+        const ob = fmtDate(b.openedAt) ?? "";
+        if (oa !== ob) {
+          if (oa === "") return 1;
+          if (ob === "") return -1;
+          return oa > ob ? 1 : -1;
+        }
+        if (a.companyDisplay !== b.companyDisplay) {
+          return a.companyDisplay.localeCompare(b.companyDisplay, "zh-CN");
+        }
+        return a.id - b.id;
+      }
       if (av === "") return 1;
       if (bv === "") return -1;
       return (av > bv ? 1 : -1) * dir;

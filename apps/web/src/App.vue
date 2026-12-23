@@ -96,15 +96,55 @@ interface OverviewStats {
 }
 
 const COMPANY_PALETTE = [
-  "#2563eb",
-  "#059669",
-  "#7c3aed",
-  "#d97706",
-  "#0891b2",
-  "#db2777",
-  "#4f46e5",
-  "#64748b",
+  "#5f78e0",
+  "#e06a3b",
+  "#3d9b6e",
+  "#3b8eab",
+  "#8066d1",
+  "#3b8e85",
+  "#cc8636",
+  "#56677d",
 ];
+
+const COMPANY_COLORS: Record<string, string> = {
+  香港明华: "#5f78e0",
+  东升: "#e06a3b",
+  上海明华: "#3d9b6e",
+  香港海宏: "#3b8eab",
+  深圳滚装: "#8066d1",
+  武汉滚装: "#3b8e85",
+  外运集运: "#cc8636",
+  所有公司: "#56677d",
+};
+
+const MODULE_PALETTES = [
+  { bg: "#fdf3d7", fg: "#92400e", border: "transparent" },
+  { bg: "#fcebf3", fg: "#9d174d", border: "transparent" },
+  { bg: "#f4ecfd", fg: "#6b21a8", border: "transparent" },
+  { bg: "#fff1e4", fg: "#9a3412", border: "transparent" },
+  { bg: "#e8f1fe", fg: "#1e40af", border: "transparent" },
+  { bg: "#e3f7fa", fg: "#155e75", border: "transparent" },
+  { bg: "#e7f7ec", fg: "#166534", border: "transparent" },
+  { bg: "#ebeffe", fg: "#3730a3", border: "transparent" },
+];
+
+const MODULE_STYLES: Record<string, { bg: string; fg: string; border: string }> = {
+  星级: { bg: "#fdf3d7", fg: "#92400e", border: "transparent" },
+  费用: { bg: "#fcebf3", fg: "#9d174d", border: "transparent" },
+  船账: { bg: "#f4ecfd", fg: "#6b21a8", border: "transparent" },
+  调配: { bg: "#fff1e4", fg: "#9a3412", border: "transparent" },
+  薪酬: { bg: "#e8f1fe", fg: "#1e40af", border: "transparent" },
+  人事: { bg: "#e3f7fa", fg: "#155e75", border: "transparent" },
+  培训: { bg: "#e7f7ec", fg: "#166534", border: "transparent" },
+  考核: { bg: "#ebeffe", fg: "#3730a3", border: "transparent" },
+  "IMP-APP": { bg: "#fdecef", fg: "#9f1239", border: "transparent" },
+  证书: { bg: "#e6f6ef", fg: "#065f46", border: "transparent" },
+  健康: { bg: "#ebf8ee", fg: "#166534", border: "transparent" },
+  在船管理: { bg: "#e7f4fc", fg: "#075985", border: "transparent" },
+  账单池: { bg: "#fbeff6", fg: "#831843", border: "transparent" },
+  代理平台: { bg: "#f2eefd", fg: "#5b21b6", border: "transparent" },
+  基础数据: { bg: "#f1f4f8", fg: "#1e293b", border: "transparent" },
+};
 
 const AVATAR_PALETTES = [
   { bg: "#dbeafe", fg: "#1d4ed8" },
@@ -119,6 +159,8 @@ const AVATAR_PALETTES = [
 
 const STATUS_ORDER = [
   "待评审",
+  "待规划",
+  "规划中",
   "待设计",
   "待开发",
   "待排查",
@@ -127,10 +169,13 @@ const STATUS_ORDER = [
   "待测试",
   "待验证",
   "已验证",
+  "UAT测试通过",
   "已发布（UAT）",
   "已发布 (UAT)",
   "已发布（正式）",
   "已发布 (正式)",
+  "通过（生成验证）",
+  "不通过（生产验证）",
   "已挂起",
 ];
 
@@ -138,17 +183,28 @@ const MY_OWNER_STORAGE_KEY = "immp_my_owner";
 const RAIL_COLLAPSED_STORAGE_KEY = "immp_rail_collapsed";
 const OWNER_MENU_HIDDEN_USERS = new Set(["wu"]);
 
-const companyColorMap = reactive<Record<string, string>>({});
+function hashIndex(text: string, len: number) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  }
+  return hash % len;
+}
+
 const companyColor = (k: string) =>
-  (companyColorMap[k] ??=
-    COMPANY_PALETTE[Object.keys(companyColorMap).length % COMPANY_PALETTE.length]);
+  COMPANY_COLORS[k] ?? COMPANY_PALETTE[hashIndex(k || "default", COMPANY_PALETTE.length)];
+
+function moduleStyle(mod: string) {
+  const palette = MODULE_STYLES[mod] ?? MODULE_PALETTES[hashIndex(mod || "default", MODULE_PALETTES.length)];
+  return {
+    backgroundColor: palette.bg,
+    color: palette.fg,
+    borderColor: palette.border,
+  };
+}
 
 function avatarStyle(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return AVATAR_PALETTES[hash % AVATAR_PALETTES.length];
+  return AVATAR_PALETTES[hashIndex(name, AVATAR_PALETTES.length)];
 }
 
 const dateKey = (date: Date) =>
@@ -380,11 +436,15 @@ const isTodoStatus = (s: string) => !isDoneStatus(s) && !isSuspendedStatus(s) &&
 const statusBadgeClass = (s: string) => {
   if (!s) return "st-review";
   if (isSuspendedStatus(s)) return "st-susp";
-  if (isDoneStatus(s) && s.includes("正式")) return "st-prod";
+  if (s.includes("不通过")) return "st-fail";
+  if ((isDoneStatus(s) && s.includes("正式")) || s.includes("通过（生成")) return "st-prod";
   if (isDoneStatus(s)) return "st-uat";
   if (isDevStatus(s)) return "st-dev";
-  if (s === "待测试" || s === "待验证" || s === "已验证" || s.includes("验证")) return "st-test";
-  if (s === "待开发" || s === "待排查" || s === "待设计") return "st-todo";
+  if (s === "待开发") return "st-todo-dev";
+  if (s === "待测试" || s === "待验证" || s === "已验证" || s.includes("测试通过") || s.includes("验证")) {
+    return "st-test";
+  }
+  if (s === "待设计" || s === "待排查") return "st-design";
   return "st-review";
 };
 
@@ -502,9 +562,25 @@ const attCount = (t: Task) => (t.attachments ?? []).length;
 
 const testResultClass = (res: string) => {
   if (!res) return "";
+  if (res.includes("不通过")) return "fail";
   if (res.includes("通过")) return "ok";
   if (res.includes("待定") || res.includes("备注")) return "wait";
-  return "";
+  return "neutral";
+};
+
+const releaseKindClass = (kind: string) => {
+  if (!kind) return "";
+  if (kind.includes("紧急")) return "urgent";
+  if (kind.includes("双周")) return "biweekly";
+  return "normal";
+};
+
+const typeClass = (t: string) => {
+  if (t === "BUG") return "bug";
+  if (t === "迭代") return "iter";
+  if (t === "需求") return "req";
+  if (t.includes("数据")) return "data";
+  return "plain";
 };
 
 async function loadMeta() {
@@ -1464,7 +1540,7 @@ onBeforeUnmount(() => {
                 :class="{ on: colMode === 'full' }"
                 @click="colMode = 'full'"
               >
-                全量 13 列
+                全量 16 列
               </button>
             </div>
 
@@ -1494,6 +1570,7 @@ onBeforeUnmount(() => {
               :class="{ on: filters.status.includes(s) }"
               @click="pickStatus(s)"
             >
+              <span class="st-strip-dot" :class="statusBadgeClass(s)" />
               <span>{{ s }}</span>
               <span v-if="!isScoped" class="n">
                 {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
@@ -1508,50 +1585,56 @@ onBeforeUnmount(() => {
           <div class="tbl-wrap">
             <table :class="colMode === 'standard' ? 'standard-mode' : 'full-mode'">
               <colgroup v-if="colMode === 'standard'">
-                <col style="width: 60px" />
-                <col style="width: 92px" />
-                <col style="width: 112px" />
-                <col style="width: 80px" />
+                <col style="width: 58px" />
+                <col style="width: 96px" />
+                <col style="width: 86px" />
                 <col style="width: 16%" />
                 <col />
-                <col style="width: 100px" />
-                <col style="width: 128px" />
-                <col style="width: 112px" />
+                <col style="width: 102px" />
+                <col style="width: 124px" />
                 <col style="width: 98px" />
-                <col style="width: 60px" />
-                <col style="width: 68px" />
+                <col style="width: 126px" />
+                <col style="width: 96px" />
+                <col style="width: 72px" />
+                <col style="width: 66px" />
               </colgroup>
               <colgroup v-else>
-                <col style="width: 60px" />
-                <col style="width: 92px" />
-                <col style="width: 112px" />
-                <col style="width: 80px" />
-                <col style="width: 15%" />
+                <col style="width: 58px" />
+                <col style="width: 96px" />
+                <col style="width: 86px" />
+                <col style="width: 14%" />
                 <col />
-                <col style="width: 100px" />
-                <col style="width: 128px" />
-                <col style="width: 160px" />
-                <col style="width: 112px" />
+                <col style="width: 102px" />
+                <col style="width: 124px" />
+                <col style="width: 150px" />
+                <col style="width: 156px" />
                 <col style="width: 98px" />
-                <col style="width: 60px" />
-                <col style="width: 68px" />
+                <col style="width: 126px" />
+                <col style="width: 88px" />
+                <col style="width: 96px" />
+                <col style="width: 88px" />
+                <col style="width: 72px" />
+                <col style="width: 66px" />
               </colgroup>
 
               <thead>
                 <tr>
                   <th>记录</th>
                   <th>公司</th>
-                  <th>处理人</th>
                   <th>功能模块</th>
                   <th>功能名称</th>
                   <th>业务描述</th>
+                  <th>处理人</th>
+                  <th>测试结果</th>
+                  <th v-if="colMode === 'full'">测试结果备注</th>
+                  <th v-if="colMode === 'full'">原始/反馈需求</th>
                   <th>附件</th>
                   <th>
                     <el-popover
                       v-model:visible="statusColPopOpen"
                       trigger="click"
                       placement="bottom-start"
-                      :width="224"
+                      :width="236"
                       :show-arrow="false"
                     >
                       <template #reference>
@@ -1578,7 +1661,7 @@ onBeforeUnmount(() => {
                               :checked="filters.status.includes(s)"
                               @change="pickStatus(s)"
                             />
-                            <span>{{ s }}</span>
+                            <span class="st-pill st-pill-sm" :class="statusBadgeClass(s)">{{ s }}</span>
                             <span v-if="!isScoped" class="pop-cnt">
                               {{ stats.byStatus?.[s] ?? meta.counts.statuses[s] ?? 0 }}
                             </span>
@@ -1604,8 +1687,16 @@ onBeforeUnmount(() => {
                       </div>
                     </el-popover>
                   </th>
-                  <th v-if="colMode === 'full'">测试结果备注</th>
-                  <th>测试结果</th>
+                  <th v-if="colMode === 'full'" class="srt" @click="toggleSort('openedAt')">
+                    <span class="th-sort">
+                      <span>记录日期</span>
+                      <el-icon :size="12">
+                        <CaretTop v-if="sort === 'openedAt' && order === 'asc'" />
+                        <CaretBottom v-else-if="sort === 'openedAt' && order === 'desc'" />
+                        <DCaret v-else />
+                      </el-icon>
+                    </span>
+                  </th>
                   <th class="srt" @click="toggleSort('uatPlan')">
                     <span class="th-sort">
                       <span>计划UAT</span>
@@ -1616,6 +1707,7 @@ onBeforeUnmount(() => {
                       </el-icon>
                     </span>
                   </th>
+                  <th v-if="colMode === 'full'">发版</th>
                   <th>类型</th>
                   <th class="srt" @click="toggleSort('priority')">
                     <span class="th-sort">
@@ -1643,11 +1735,29 @@ onBeforeUnmount(() => {
                 >
                   <td class="cell-id">#{{ t.id }}</td>
                   <td>
-                    <span class="co" :title="t.company">
-                      <i :style="{ background: companyColor(t.company) }" />
-                      <span class="ell">{{ t.company || "—" }}</span>
+                    <span
+                      v-if="t.company"
+                      class="co-pill"
+                      :style="{ backgroundColor: companyColor(t.company) }"
+                      :title="t.company"
+                    >
+                      {{ t.company }}
                     </span>
+                    <span v-else class="muted">—</span>
                   </td>
+                  <td>
+                    <span
+                      v-if="t.module"
+                      class="mod-tag"
+                      :style="moduleStyle(t.module)"
+                      :title="t.module"
+                    >
+                      {{ t.module }}
+                    </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+                  <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
+                  <td><div class="desc-single" :title="t.description">{{ t.description || "—" }}</div></td>
                   <td>
                     <span v-if="t.ownerProduct" class="person-cell" :title="t.ownerProduct">
                       <span
@@ -1664,9 +1774,29 @@ onBeforeUnmount(() => {
                     <span v-else class="unassigned">未指派</span>
                   </td>
 
-                  <td><span class="mod-tag">{{ t.module || "—" }}</span></td>
-                  <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
-                  <td><div class="desc-single" :title="t.description">{{ t.description || "—" }}</div></td>
+                  <td>
+                    <span
+                      v-if="t.testResult"
+                      class="test-pill"
+                      :class="testResultClass(t.testResult)"
+                      :title="t.testResult"
+                    >
+                      {{ t.testResult }}
+                    </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+
+                  <td v-if="colMode === 'full'">
+                    <div class="desc-single" :title="t.testResultRemark">
+                      {{ t.testResultRemark || "—" }}
+                    </div>
+                  </td>
+
+                  <td v-if="colMode === 'full'">
+                    <div class="desc-single" :title="t.sourceText">
+                      {{ t.sourceText || "—" }}
+                    </div>
+                  </td>
 
                   <td @click.stop>
                     <div v-if="attCount(t)" class="atts">
@@ -1695,34 +1825,28 @@ onBeforeUnmount(() => {
 
                   <td>
                     <span class="st-pill" :class="statusBadgeClass(t.status)">
-                      <span class="st-dot" />
                       {{ t.status }}
                     </span>
                   </td>
 
-                  <td v-if="colMode === 'full'">
-                    <div class="desc-single" :title="t.testResultRemark">
-                      {{ t.testResultRemark || "—" }}
-                    </div>
+                  <td v-if="colMode === 'full'" class="date" :title="t.openedAt || ''">
+                    {{ fmt(t.openedAt) }}
                   </td>
 
-                  <td>
-                    <div
-                      class="test-result"
-                      :class="testResultClass(t.testResult)"
-                      :title="t.testResult"
-                    >
-                      {{ t.testResult || "—" }}
-                    </div>
-                  </td>
-
-                  <td class="date" :class="{ late: (t.overdueDays ?? 0) > 0 }">
+                  <td class="date" :class="{ late: (t.overdueDays ?? 0) > 0 }" :title="t.uatPlan || ''">
                     {{ fmt(t.uatPlan) }}<span v-if="(t.overdueDays ?? 0) > 0" class="late-badge">+{{ t.overdueDays }}d</span>
                   </td>
 
+                  <td v-if="colMode === 'full'">
+                    <span v-if="t.releaseKind" class="rel-pill" :class="releaseKindClass(t.releaseKind)">
+                      {{ t.releaseKind }}
+                    </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+
                   <td>
-                    <span v-if="t.type === 'BUG'" class="bug-tag">BUG</span>
-                    <span v-else class="type-plain">{{ t.type || "—" }}</span>
+                    <span v-if="t.type" class="type-tag" :class="typeClass(t.type)">{{ t.type }}</span>
+                    <span v-else class="muted">—</span>
                   </td>
 
                   <td>
@@ -1732,7 +1856,7 @@ onBeforeUnmount(() => {
 
                 <tr v-if="!rows.length">
                   <td
-                    :colspan="colMode === 'standard' ? 12 : 13"
+                    :colspan="colMode === 'standard' ? 12 : 16"
                     style="text-align: center; color: var(--dim); padding: 48px 16px"
                   >
                     {{ loading ? "加载中…" : "当前筛选条件下暂无匹配任务" }}
@@ -1784,11 +1908,13 @@ onBeforeUnmount(() => {
           <h3>{{ detail.feature }}</h3>
           <div class="d-head-badges">
             <span class="st-pill" :class="statusBadgeClass(detail.status)">
-              <span class="st-dot" />
               {{ detail.status }}
             </span>
             <span class="pri" :class="detail.priority">{{ detail.priority }}</span>
-            <span v-if="detail.type === 'BUG'" class="bug-tag">BUG</span>
+            <span v-if="detail.type" class="type-tag" :class="typeClass(detail.type)">{{ detail.type }}</span>
+            <span v-if="detail.releaseKind" class="rel-pill" :class="releaseKindClass(detail.releaseKind)">
+              {{ detail.releaseKind }}
+            </span>
           </div>
           <button class="d-close" type="button" aria-label="关闭抽屉" @click="closeDetail">
             <el-icon :size="15"><Close /></el-icon>
