@@ -18,6 +18,7 @@ export interface AuthUser {
   companyIds: number[];
   companyNames: string[];
   authType?: "jwt" | "api_key" | "anonymous";
+  canViewExtSheets?: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

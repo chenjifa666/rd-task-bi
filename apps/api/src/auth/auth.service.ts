@@ -21,7 +21,7 @@ import {
   ViewConfigPageKeySchema,
 } from "@immp/shared";
 import type { AuthUser } from "../common/auth.decorators";
-import { ENV } from "../config/env";
+import { canAccessExtSheets, ENV } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 
 export function hashPassword(password: string): string {
@@ -66,6 +66,7 @@ export class AuthService {
       defaultOwnerRole: dbUser.defaultOwnerRole,
       companyIds: dbUser.companies.map((c) => c.companyId),
       companyNames: dbUser.companies.map((c) => c.company.name),
+      canViewExtSheets: canAccessExtSheets(dbUser),
     };
   }
 

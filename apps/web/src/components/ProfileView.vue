@@ -12,6 +12,7 @@ export interface ProfileUser {
   wpsAccount?: string | null;
   defaultOwnerRole?: "PRODUCT" | "BACKEND" | "FRONTEND" | "TEST" | null;
   companyNames?: string[];
+  canViewExtSheets?: boolean;
 }
 
 interface ApiKeyItem {

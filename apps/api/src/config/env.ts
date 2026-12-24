@@ -49,6 +49,10 @@ export const ENV = {
   extSheetKdocsCli: process.env.EXT_SHEET_KDOCS_CLI?.trim() || "",
   extSheetKdocsToken: process.env.EXT_SHEET_KDOCS_TOKEN?.trim() || "",
   extSheetKdocsHome: process.env.EXT_SHEET_KDOCS_HOME?.trim() || "",
+  extSheetAllowedUsers: (process.env.EXT_SHEET_ALLOWED_USERS || "")
+    .split(/[,，\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
   syncEnabled: process.env.SYNC_ENABLED === "true",
   syncCron: process.env.SYNC_CRON?.trim() || "0 0 9,15 * * *",
   authRequired: process.env.AUTH_REQUIRED === "true",
@@ -57,3 +61,15 @@ export const ENV = {
   cookieDomain: process.env.SESSION_COOKIE_DOMAIN?.trim() || undefined,
   corsOrigin: process.env.CORS_ORIGIN?.trim() || true,
 };
+
+export function canAccessExtSheets(
+  user?: { username?: string | null; role?: string | null } | null,
+): boolean {
+  if (!user) return !ENV.authRequired;
+  const uname = (user.username ?? "").trim().toLowerCase();
+  if (uname === "local:dev" && !ENV.authRequired) return true;
+  if (ENV.extSheetAllowedUsers.length > 0) {
+    return ENV.extSheetAllowedUsers.includes(uname);
+  }
+  return user.role === "ADMIN";
+}

@@ -10,7 +10,7 @@ import {
 import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import type { UserRole } from "@prisma/client";
-import { ENV } from "../config/env";
+import { canAccessExtSheets, ENV } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser, IS_PUBLIC_KEY, ROLES_KEY } from "./auth.decorators";
 
@@ -48,6 +48,7 @@ export class AuthGuard implements CanActivate {
       companyIds: dbUser.companies.map((c) => c.companyId),
       companyNames: dbUser.companies.map((c) => c.company.name),
       authType,
+      canViewExtSheets: canAccessExtSheets(dbUser),
     };
   }
 
@@ -120,6 +121,7 @@ export class AuthGuard implements CanActivate {
           companyIds: [],
           companyNames: [],
           authType: "anonymous",
+          canViewExtSheets: canAccessExtSheets(null),
         };
       } else {
         throw new UnauthorizedException("未登录或登录已过期");

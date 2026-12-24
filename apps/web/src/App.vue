@@ -270,6 +270,7 @@ const loginError = ref("");
 const hideOwnerMenu = computed(() =>
   OWNER_MENU_HIDDEN_USERS.has((authUser.value?.username ?? "").trim().toLowerCase()),
 );
+const canViewExtSheets = computed(() => Boolean(authUser.value?.canViewExtSheets));
 
 const meta = ref<Meta>({
   companies: [],
@@ -400,6 +401,12 @@ const extSync = ref<{ lastSyncAt: string | null; syncing: boolean; error: string
 });
 
 async function loadExtSheets() {
+  if (!canViewExtSheets.value) {
+    extSheets.value = [];
+    activeExtSheetId.value = null;
+    extSheetsError.value = "";
+    return;
+  }
   if (extSheetsLoading.value) return;
   extSheetsLoading.value = true;
   extSheetsError.value = "";
@@ -456,6 +463,7 @@ async function doExtSheetSync() {
 
 const toggle = (k: "company" | "owner" | "sheets") => {
   if (k === "sheets") {
+    if (!canViewExtSheets.value) return;
     const willOpen = !open.sheets;
     open.sheets = willOpen;
     if (willOpen) {
@@ -741,7 +749,9 @@ const focusSubtitle = computed(() => {
       : `当前按公司「${filters.company}」查看 · 点击左侧处理人可进一步聚焦个人`;
   }
   return hideOwnerMenu.value
-    ? `左侧保留「全部任务 / 公司 / ${extSheetTitle.value}」视角，可按公司与状态筛选查看`
+    ? canViewExtSheets.value
+      ? `左侧保留「全部任务 / 公司 / ${extSheetTitle.value}」视角，可按公司与状态筛选查看`
+      : "左侧保留「全部任务 / 公司」视角，可按公司与状态筛选查看"
     : "左侧保留「全部 / 公司 / 处理人」极简视角，点击处理人即可专注个人工作台";
 });
 
@@ -1233,6 +1243,10 @@ function openUsersView() {
 }
 
 function openExtSheetsView() {
+  if (!canViewExtSheets.value) {
+    backToTasksView();
+    return;
+  }
   detail.value = null;
   createOpen.value = false;
   identityDialogOpen.value = false;
@@ -1245,6 +1259,7 @@ function openExtSheetsView() {
 }
 
 function pickExtSheet(sheetId: number) {
+  if (!canViewExtSheets.value) return;
   activeExtSheetId.value = sheetId;
   openExtSheetsView();
 }
@@ -1453,7 +1468,16 @@ async function bootstrapData(openId: string | null) {
   page.value = 1;
   prefsReady.value = true;
   await Promise.all([loadScopedStats(), loadList()]);
-  void loadExtSheets();
+  if (canViewExtSheets.value) {
+    void loadExtSheets();
+  } else {
+    extSheets.value = [];
+    activeExtSheetId.value = null;
+    open.sheets = false;
+    if (activeView.value === "sheets") {
+      backToTasksView();
+    }
+  }
   if (openId) {
     try {
       const t = await api<Task>(`/api/tasks/${openId}`);
@@ -1532,6 +1556,9 @@ async function doLogout() {
   scopedStats.value = null;
   rows.value = [];
   total.value = 0;
+  extSheets.value = [];
+  activeExtSheetId.value = null;
+  open.sheets = false;
   detail.value = null;
   loginError.value = "";
   activeView.value = "tasks";
@@ -1564,7 +1591,7 @@ async function initSession(openId: string | null) {
     activeView.value = "profile";
   } else if (initialPath === "/users" && authUser.value?.role === "ADMIN") {
     activeView.value = "users";
-  } else if (initialPath === "/sheets") {
+  } else if (initialPath === "/sheets" && canViewExtSheets.value) {
     activeView.value = "sheets";
     open.sheets = true;
   } else {
@@ -1782,8 +1809,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 多工作表只读视图：与上方公司/处理人菜单风格一致的可折叠子菜单 -->
-        <div class="mgroup">
+        <!-- 多工作表只读视图：仅对授权账号开放，其余账号隐藏 -->
+        <div v-if="canViewExtSheets" class="mgroup">
           <div
             class="mhead"
             :class="{ open: open.sheets, active: activeView === 'sheets' }"
@@ -1848,7 +1875,7 @@ onBeforeUnmount(() => {
         </button>
 
         <SheetGridView
-          v-if="activeView === 'sheets'"
+          v-if="activeView === 'sheets' && canViewExtSheets"
           :title="extSheetTitle"
           :subtitle="extSheetSubtitle"
           :sheets="extSheets"
