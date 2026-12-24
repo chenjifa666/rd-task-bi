@@ -54,7 +54,7 @@ export const ENV = {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
   syncEnabled: process.env.SYNC_ENABLED === "true",
-  syncCron: process.env.SYNC_CRON?.trim() || "0 0 9,15 * * *",
+  syncCron: process.env.SYNC_CRON?.trim() || "0 */30 9-20 * * 1-5",
   authRequired: process.env.AUTH_REQUIRED === "true",
   jwtSecret:
     process.env.JWT_SECRET?.trim() || "local-dev-secret-change-in-production-2026",

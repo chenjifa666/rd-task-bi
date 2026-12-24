@@ -35,7 +35,7 @@ async function bootstrap() {
 
   await app.listen(ENV.port, ENV.host);
   Logger.log(
-    `[api] http://${ENV.host === "0.0.0.0" ? "127.0.0.1" : ENV.host}:${ENV.port}  (Swagger: /docs, AUTH_REQUIRED=${ENV.authRequired}, SYNC_ENABLED=${ENV.syncEnabled})`,
+    `[api] http://${ENV.host === "0.0.0.0" ? "127.0.0.1" : ENV.host}:${ENV.port}  (Swagger: /docs, AUTH_REQUIRED=${ENV.authRequired}, SYNC_ENABLED=${ENV.syncEnabled}, SYNC_CRON=${ENV.syncCron})`,
     "Bootstrap",
   );
 }
