@@ -21,6 +21,8 @@ export const FIELD: Record<string, string> = {
   platform: "平台",
   openedAt: "记录日期",
   uatPlan: "计划发布UAT",
+  planStart: "产品开始时间",
+  planEnd: "产品结束时间",
   releaseActual: "正式发版（生产）",
   releaseKind: "发版",
   ownerProduct: "产品负责人",
@@ -58,6 +60,8 @@ export interface Task {
   ownerTest: string;
   openedAt: string | null;
   uatPlan: string | null;
+  planStart: string | null;
+  planEnd: string | null;
   releaseActual: string | null;
   releaseKind: string;
   workload: string;
@@ -112,6 +116,8 @@ export function mapRecord(rec: WpsRecord): Task {
     ownerTest: txt(f[FIELD.ownerTest]),
     openedAt: dateOf(f[FIELD.openedAt]),
     uatPlan: dateOf(f[FIELD.uatPlan]),
+    planStart: dateOf(f[FIELD.planStart]),
+    planEnd: dateOf(f[FIELD.planEnd]),
     releaseActual: dateOf(f[FIELD.releaseActual]),
     releaseKind: txt(f[FIELD.releaseKind]),
     workload: txt(f[FIELD.workload]),
@@ -168,6 +174,8 @@ class TaskStore {
       const raw = JSON.parse(fs.readFileSync(SNAPSHOT, "utf8"));
       this.tasks = (raw.tasks ?? []).map((task: Task) => ({
         ...task,
+        planStart: task.planStart ?? dateOf(task.raw?.[FIELD.planStart]),
+        planEnd: task.planEnd ?? dateOf(task.raw?.[FIELD.planEnd]),
         testResultRemark: task.testResultRemark ?? txt(task.raw?.[FIELD.testResultRemark]),
       }));
       this.lastSyncAt = raw.lastSyncAt ?? null;

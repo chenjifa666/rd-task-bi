@@ -12,6 +12,18 @@ const run = promisify(execFile);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
+/** 本机代理（127.0.0.1:7897）不可用时 CLI 会一直握手超时，所以子进程一律清空代理变量 */
+const CLEAN_ENV = {
+  ...process.env,
+  HTTP_PROXY: "",
+  HTTPS_PROXY: "",
+  ALL_PROXY: "",
+  http_proxy: "",
+  https_proxy: "",
+  all_proxy: "",
+  NO_PROXY: "*",
+};
+
 try {
   process.loadEnvFile(path.join(ROOT, ".env.local"));
 } catch {
@@ -60,21 +72,32 @@ export function enqueue<T>(fn: () => Promise<T>): Promise<T> {
 
 async function call(args: Record<string, unknown>, timeout = 120_000, service = "dbsheet"): Promise<any> {
   const payload = JSON.stringify(args);
+  let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const started = Date.now();
-    const { stdout } = await run(
-      CONFIG.cli,
-      [service, args.command as string, "--args", payload],
-      { timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
-    );
-    const json = JSON.parse(stdout);
-    console.log(
-      `[kdocs] ${args.command} ${Date.now() - started}ms ->`,
-      json?.detail ? "ok" : JSON.stringify(json).slice(0, 160),
-    );
-    return json;
+    try {
+      const started = Date.now();
+      const { stdout } = await run(
+        CONFIG.cli,
+        [service, args.command as string, "--args", payload],
+        { timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, env: CLEAN_ENV },
+      );
+      const json = JSON.parse(stdout);
+      console.log(
+        `[kdocs] ${args.command} ${Date.now() - started}ms ->`,
+        json?.detail ? "ok" : JSON.stringify(json).slice(0, 160),
+      );
+      return json;
+    } catch (e) {
+      lastErr = e;
+      const msg = String((e as any)?.message ?? e);
+      // 只对网络类瞬时错误重试；业务错误（限频/权限/参数）立即抛出，避免 429 越试越糟
+      const transient = /TLS handshake timeout|Client\.Timeout|ECONNRESET|socket hang up|connection reset|i\/o timeout/i.test(msg);
+      if (!transient) throw e;
+      console.warn(`[kdocs] ${args.command} attempt ${attempt + 1} failed: ${msg.slice(0, 160)}`);
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    }
   }
-  throw new Error("kdocs 调用失败");
+  throw lastErr ?? new Error("kdocs 调用失败");
 }
 
 export async function listRecords(
@@ -198,4 +221,31 @@ export async function attachmentUrl(uploadId: string): Promise<string> {
   const url = data?.detail?.download_url ?? data?.download_url;
   if (!url) throw new Error("拿不到附件下载地址");
   return url;
+}
+
+/**
+ * 全量字段 + text_value=original：只有这种组合下，负责人类单元格才会返回
+ * {id, nickName} 结构（默认只给姓名文本，拿不到用户 id）。
+ */
+export async function listOriginal(): Promise<WpsRecord[]> {
+  const all: WpsRecord[] = [];
+  let offset = "";
+  for (let page = 0; page < 8; page++) {
+    const data = await enqueue(() =>
+      call({
+        command: "list-records",
+        file_id: CONFIG.fileId,
+        sheet_id: CONFIG.sheetTasks,
+        page_size: 200,
+        offset,
+        text_value: "original",
+      }, 60_000),
+    );
+    const det = data?.detail ?? {};
+    all.push(...(det.records ?? []));
+    offset = det.offset ?? "";
+    if (!offset || !(det.records ?? []).length) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return all;
 }
