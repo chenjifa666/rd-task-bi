@@ -86,5 +86,15 @@ describe("@immp/shared normalization & rules", () => {
     expect(
       TasksViewConfigSchema.safeParse({ uatMode: "custom", uatFrom: "bad-date" }).success,
     ).toBe(false);
+    const ordered = TasksViewConfigSchema.safeParse({
+      roleCardOrder: ["backend", "frontend", "product"],
+    });
+    expect(ordered.success).toBe(true);
+    if (ordered.success) {
+      expect(ordered.data.roleCardOrder).toEqual(["backend", "frontend", "product"]);
+    }
+    expect(
+      TasksViewConfigSchema.safeParse({ roleCardOrder: ["unknown"] }).success,
+    ).toBe(false);
   });
 });

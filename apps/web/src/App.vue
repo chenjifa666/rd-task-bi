@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   CaretBottom,
   Close,
   Document,
@@ -438,6 +440,9 @@ function normalizeTableColumns(
     : buildDefaultTableColumns(fallbackMode);
 }
 
+type RoleCardKey = "product" | "backend" | "frontend";
+const DEFAULT_ROLE_CARD_ORDER: readonly RoleCardKey[] = ["product", "backend", "frontend"];
+
 interface TasksViewConfig {
   company: string;
   owner?: string;
@@ -448,6 +453,7 @@ interface TasksViewConfig {
   uatTo: string;
   colMode: "standard" | "full";
   tableColumns?: Array<{ key: TaskColKey; visible: boolean }>;
+  roleCardOrder?: RoleCardKey[];
   size: number;
   sort: "uatPlan" | CustomSortColKey;
   moduleOrder: string[];
@@ -727,6 +733,7 @@ const toggle = (k: "company" | "owner" | "sheets") => {
 const ownerSearch = ref("");
 const colMode = ref<"standard" | "full">("standard");
 const tableColumns = ref<TableColConfigItem[]>(buildDefaultTableColumns("standard"));
+const roleCardOrder = ref<RoleCardKey[]>([...DEFAULT_ROLE_CARD_ORDER]);
 const colConfigPopOpen = ref(false);
 const statusColPopOpen = ref(false);
 
@@ -1217,6 +1224,7 @@ watch(
       key: c.key as TaskColKey,
       visible: c.visible,
     })),
+    roleCardOrder: [...roleCardOrder.value],
     size: size.value,
     sort: (activeCustomSorts.value[0] ?? "uatPlan") as "uatPlan" | CustomSortColKey,
     moduleOrder: [...(customSortOrders.module ?? [])],
@@ -1303,6 +1311,7 @@ function applyTasksPreferences(cfg: TasksViewConfig | null) {
   const fallbackMode = cfg?.colMode === "full" ? "full" : "standard";
   tableColumns.value = normalizeTableColumns(cfg?.tableColumns, fallbackMode);
   colMode.value = colPresetMode.value === "full" ? "full" : fallbackMode;
+  roleCardOrder.value = normalizeRoleCardOrder(cfg?.roleCardOrder);
   size.value = cfg?.size && [20, 50, 100, 200].includes(cfg.size) ? cfg.size : 50;
 
   const setColOrder = (key: CustomSortColKey, list: string[] | undefined, valid: Set<string>) => {
@@ -1525,6 +1534,7 @@ async function resetDefaultView() {
   filters.uatTo = r.uatTo;
   colMode.value = "standard";
   tableColumns.value = buildDefaultTableColumns("standard");
+  roleCardOrder.value = [...DEFAULT_ROLE_CARD_ORDER];
   size.value = 50;
   delete customSortOrders.module;
   delete customSortOrders.testResult;
@@ -1725,6 +1735,96 @@ const ROLE_EDIT_CARDS = [
     remarkKey: "frontendRemark",
   },
 ] as const;
+
+type RoleEditCardDef = (typeof ROLE_EDIT_CARDS)[number];
+const ROLE_EDIT_CARD_MAP = new Map<RoleCardKey, RoleEditCardDef>(
+  ROLE_EDIT_CARDS.map((c) => [c.key, c]),
+);
+
+function normalizeRoleCardOrder(saved: unknown): RoleCardKey[] {
+  if (!Array.isArray(saved)) return [...DEFAULT_ROLE_CARD_ORDER];
+  const valid = new Set<RoleCardKey>(DEFAULT_ROLE_CARD_ORDER);
+  const out: RoleCardKey[] = [];
+  for (const k of saved) {
+    if (typeof k === "string" && valid.has(k as RoleCardKey) && !out.includes(k as RoleCardKey)) {
+      out.push(k as RoleCardKey);
+    }
+  }
+  for (const k of DEFAULT_ROLE_CARD_ORDER) {
+    if (!out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+const orderedRoleCards = computed<RoleEditCardDef[]>(() =>
+  roleCardOrder.value
+    .map((k) => ROLE_EDIT_CARD_MAP.get(k))
+    .filter((c): c is RoleEditCardDef => Boolean(c)),
+);
+
+const roleDraggingKey = ref<RoleCardKey | null>(null);
+const roleOverKey = ref<RoleCardKey | null>(null);
+const roleOverPos = ref<"before" | "after">("before");
+
+function resetRoleDrag() {
+  roleDraggingKey.value = null;
+  roleOverKey.value = null;
+  roleOverPos.value = "before";
+}
+
+function onRoleDragStart(e: DragEvent, key: RoleCardKey) {
+  roleDraggingKey.value = key;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", key);
+    const cardEl = (e.currentTarget as HTMLElement | null)?.closest(".d-role-card");
+    if (cardEl) e.dataTransfer.setDragImage(cardEl, 24, 16);
+  }
+}
+
+function onRoleDragOver(e: DragEvent, targetKey: RoleCardKey) {
+  if (!roleDraggingKey.value || roleDraggingKey.value === targetKey) return;
+  const el = e.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  roleOverKey.value = targetKey;
+  roleOverPos.value = e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
+function onRoleDrop(targetKey: RoleCardKey) {
+  const fromKey = roleDraggingKey.value;
+  if (!fromKey || fromKey === targetKey) {
+    resetRoleDrag();
+    return;
+  }
+  const next = [...roleCardOrder.value];
+  const fromIdx = next.indexOf(fromKey);
+  const targetIdx = next.indexOf(targetKey);
+  if (fromIdx === -1 || targetIdx === -1) {
+    resetRoleDrag();
+    return;
+  }
+  let toIdx = targetIdx + (roleOverPos.value === "after" ? 1 : 0);
+  const [moved] = next.splice(fromIdx, 1);
+  if (moved !== undefined) {
+    if (fromIdx < toIdx) toIdx -= 1;
+    next.splice(toIdx, 0, moved);
+    roleCardOrder.value = next;
+  }
+  resetRoleDrag();
+}
+
+function moveRoleCard(key: RoleCardKey, delta: -1 | 1) {
+  const idx = roleCardOrder.value.indexOf(key);
+  const nextIdx = idx + delta;
+  if (idx === -1 || nextIdx < 0 || nextIdx >= roleCardOrder.value.length) return;
+  const next = [...roleCardOrder.value];
+  const [moved] = next.splice(idx, 1);
+  if (moved !== undefined) {
+    next.splice(nextIdx, 0, moved);
+    roleCardOrder.value = next;
+  }
+}
 
 const FIELD_DIFF_LABELS: Record<string, string> = {
   feature: "功能名称",
@@ -3320,9 +3420,66 @@ onBeforeUnmount(() => {
           </aside>
 
           <aside class="d-roles">
-            <div v-for="card in ROLE_EDIT_CARDS" :key="card.key" class="d-role-card">
+            <div
+              v-for="(card, cardIdx) in orderedRoleCards"
+              :key="card.key"
+              class="d-role-card"
+              :class="{
+                'is-dragging': roleDraggingKey === card.key,
+                'drop-before':
+                  roleOverKey === card.key &&
+                  roleOverPos === 'before' &&
+                  roleDraggingKey !== card.key,
+                'drop-after':
+                  roleOverKey === card.key &&
+                  roleOverPos === 'after' &&
+                  roleDraggingKey !== card.key,
+              }"
+              @dragover.prevent="onRoleDragOver($event, card.key)"
+              @drop.prevent="onRoleDrop(card.key)"
+            >
               <div class="d-role-head">
-                <span class="d-role-badge" :class="card.badgeClass">{{ card.role }}</span>
+                <div
+                  class="d-role-head-drag"
+                  draggable="true"
+                  title="拖拽调整卡片显示顺序"
+                  @dragstart="onRoleDragStart($event, card.key)"
+                  @dragend="resetRoleDrag"
+                >
+                  <span class="drag-handle" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                      <circle cx="5.5" cy="3.5" r="1.2" />
+                      <circle cx="10.5" cy="3.5" r="1.2" />
+                      <circle cx="5.5" cy="8" r="1.2" />
+                      <circle cx="10.5" cy="8" r="1.2" />
+                      <circle cx="5.5" cy="12.5" r="1.2" />
+                      <circle cx="10.5" cy="12.5" r="1.2" />
+                    </svg>
+                  </span>
+                  <span class="d-role-badge" :class="card.badgeClass">{{ card.role }}</span>
+                </div>
+                <div class="d-role-order-btns">
+                  <button
+                    type="button"
+                    class="d-role-move-btn"
+                    :disabled="cardIdx === 0"
+                    title="上移"
+                    aria-label="上移卡片"
+                    @click="moveRoleCard(card.key, -1)"
+                  >
+                    <el-icon :size="11"><ArrowUp /></el-icon>
+                  </button>
+                  <button
+                    type="button"
+                    class="d-role-move-btn"
+                    :disabled="cardIdx === orderedRoleCards.length - 1"
+                    title="下移"
+                    aria-label="下移卡片"
+                    @click="moveRoleCard(card.key, 1)"
+                  >
+                    <el-icon :size="11"><ArrowDown /></el-icon>
+                  </button>
+                </div>
                 <el-select
                   v-model="form[card.ownerKey]"
                   size="small"

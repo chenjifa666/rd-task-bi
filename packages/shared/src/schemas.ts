@@ -189,6 +189,10 @@ export const TaskTableColPrefSchema = z.object({
 });
 export type TaskTableColPref = z.infer<typeof TaskTableColPrefSchema>;
 
+export const ROLE_CARD_KEYS = ["product", "backend", "frontend"] as const;
+export const RoleCardKeySchema = z.enum(ROLE_CARD_KEYS);
+export type RoleCardKey = z.infer<typeof RoleCardKeySchema>;
+
 export const VIEW_CONFIG_PAGE_KEYS = ["tasks"] as const;
 export const ViewConfigPageKeySchema = z.enum(VIEW_CONFIG_PAGE_KEYS);
 
@@ -210,6 +214,7 @@ export const TasksViewConfigSchema = z.object({
   uatTo: isoDateOrEmpty.default(""),
   colMode: z.enum(["standard", "full"]).default("standard"),
   tableColumns: z.array(TaskTableColPrefSchema).max(80).optional(),
+  roleCardOrder: z.array(RoleCardKeySchema).max(3).optional(),
   size: z.number().int().min(10).max(500).default(50),
   sort: z.enum(["uatPlan", "module", "testResult", "status"]).default("uatPlan"),
   moduleOrder: z.array(z.string().trim().max(64)).max(100).default([]),
