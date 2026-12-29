@@ -9,6 +9,7 @@ import {
   Document,
   Filter,
   Grid,
+  Link,
   OfficeBuilding,
   Picture,
   Plus,
@@ -18,6 +19,10 @@ import {
   SwitchButton,
   User,
 } from "@element-plus/icons-vue";
+import ColumnConfigPopover, {
+  type TableColConfigItem,
+  type TableColGroupDef,
+} from "./components/ColumnConfigPopover.vue";
 import LoginView from "./components/LoginView.vue";
 import ProfileView, { type ProfileUser } from "./components/ProfileView.vue";
 import SheetGridView, { type ExtSheetMeta } from "./components/SheetGridView.vue";
@@ -57,6 +62,34 @@ interface Task {
   testResultRemark: string;
   attachments: Attachment[];
   overdueDays?: number;
+  productStart?: string | null;
+  productEnd?: string | null;
+  productRemark?: string;
+  backendWorkload?: string;
+  backendStart?: string | null;
+  backendEnd?: string | null;
+  backendProgress?: string;
+  backendRemark?: string;
+  frontendWorkload?: string;
+  frontendStart?: string | null;
+  frontendEnd?: string | null;
+  frontendProgress?: string;
+  frontendRemark?: string;
+  testCaseOwner?: string;
+  testCaseWorkload?: string;
+  testCaseDoneAt?: string | null;
+  testRound1DoneAt?: string | null;
+  testRound1Progress?: string;
+  testRegressDoneAt?: string | null;
+  testRegressProgress?: string;
+  dataCleanOwner?: string;
+  dataCleanStart?: string | null;
+  dataCleanEnd?: string | null;
+  dataCleanRemark?: string;
+  reporter?: string;
+  productDoc?: string;
+  techDoc?: string;
+  caseBugLink?: string;
 }
 
 interface Person {
@@ -193,6 +226,217 @@ const OWNER_MENU_HIDDEN_USERS = new Set(["wu"]);
 const EMPTY_SORT_VALUE = "__EMPTY__";
 
 type CustomSortColKey = "module" | "testResult" | "status";
+type TaskColKey =
+  | "id"
+  | "company"
+  | "module"
+  | "feature"
+  | "description"
+  | "owner"
+  | "testResult"
+  | "testResultRemark"
+  | "sourceText"
+  | "attachments"
+  | "status"
+  | "openedAt"
+  | "uatPlan"
+  | "releaseKind"
+  | "type"
+  | "priority"
+  | "ownerProduct"
+  | "workload"
+  | "productStart"
+  | "productEnd"
+  | "progressText"
+  | "productRemark"
+  | "ownerBackend"
+  | "backendWorkload"
+  | "backendStart"
+  | "backendEnd"
+  | "backendProgress"
+  | "backendRemark"
+  | "ownerFrontend"
+  | "frontendWorkload"
+  | "frontendStart"
+  | "frontendEnd"
+  | "frontendProgress"
+  | "frontendRemark"
+  | "ownerTest"
+  | "testCaseOwner"
+  | "testCaseWorkload"
+  | "testCaseDoneAt"
+  | "testRound1DoneAt"
+  | "testRound1Progress"
+  | "testRegressDoneAt"
+  | "testRegressProgress"
+  | "dataCleanOwner"
+  | "dataCleanStart"
+  | "dataCleanEnd"
+  | "dataCleanRemark"
+  | "platform"
+  | "releaseActual"
+  | "reporter"
+  | "productDoc"
+  | "techDoc"
+  | "caseBugLink";
+
+type TableColGroupName = "基础" | "产品" | "后端" | "前端" | "测试" | "清洗" | "扩展";
+type TableColKind =
+  | "id"
+  | "company"
+  | "module"
+  | "feature"
+  | "person"
+  | "testResult"
+  | "single"
+  | "attachments"
+  | "status"
+  | "date"
+  | "releaseKind"
+  | "type"
+  | "priority"
+  | "clamp"
+  | "short"
+  | "doc";
+
+interface TableColDef {
+  key: TaskColKey;
+  label: string;
+  group: TableColGroupName;
+  kind: TableColKind;
+  field?: keyof Task;
+  width?: string;
+  minPx: number;
+  standard: boolean;
+  core: boolean;
+}
+
+const TABLE_COL_DEFS: readonly TableColDef[] = [
+  { key: "id", label: "记录", group: "基础", kind: "id", width: "66px", minPx: 66, standard: true, core: true },
+  { key: "company", label: "公司", group: "基础", kind: "company", width: "88px", minPx: 88, standard: true, core: true },
+  { key: "module", label: "功能模块", group: "基础", kind: "module", width: "102px", minPx: 102, standard: true, core: true },
+  { key: "feature", label: "功能名称", group: "基础", kind: "feature", width: "210px", minPx: 210, standard: true, core: true },
+  { key: "description", label: "业务描述", group: "基础", kind: "clamp", field: "description", minPx: 280, standard: true, core: true },
+  { key: "owner", label: "处理人", group: "基础", kind: "person", field: "ownerProduct", width: "86px", minPx: 86, standard: true, core: true },
+  { key: "testResult", label: "测试结果", group: "基础", kind: "testResult", width: "126px", minPx: 126, standard: true, core: true },
+  { key: "testResultRemark", label: "测试结果备注", group: "基础", kind: "single", field: "testResultRemark", width: "150px", minPx: 150, standard: false, core: true },
+  { key: "sourceText", label: "原始/反馈需求", group: "基础", kind: "single", field: "sourceText", width: "156px", minPx: 156, standard: false, core: true },
+  { key: "attachments", label: "附件", group: "基础", kind: "attachments", width: "98px", minPx: 98, standard: true, core: true },
+  { key: "status", label: "状态", group: "基础", kind: "status", width: "132px", minPx: 132, standard: true, core: true },
+  { key: "openedAt", label: "记录日期", group: "基础", kind: "date", field: "openedAt", width: "94px", minPx: 94, standard: false, core: true },
+  { key: "uatPlan", label: "计划UAT", group: "基础", kind: "date", field: "uatPlan", width: "92px", minPx: 92, standard: true, core: true },
+  { key: "releaseKind", label: "发版", group: "基础", kind: "releaseKind", width: "84px", minPx: 84, standard: false, core: true },
+  { key: "type", label: "类型", group: "基础", kind: "type", width: "72px", minPx: 72, standard: true, core: true },
+  { key: "priority", label: "优先级", group: "基础", kind: "priority", width: "70px", minPx: 70, standard: true, core: true },
+
+  { key: "ownerProduct", label: "产品负责人", group: "产品", kind: "person", field: "ownerProduct", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "workload", label: "产品工作量", group: "产品", kind: "short", field: "workload", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "productStart", label: "产品开始时间", group: "产品", kind: "date", field: "productStart", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "productEnd", label: "产品结束时间", group: "产品", kind: "date", field: "productEnd", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "progressText", label: "产品进度", group: "产品", kind: "clamp", field: "progressText", width: "156px", minPx: 156, standard: false, core: false },
+  { key: "productRemark", label: "产品备注", group: "产品", kind: "clamp", field: "productRemark", width: "176px", minPx: 176, standard: false, core: false },
+
+  { key: "ownerBackend", label: "后端负责人", group: "后端", kind: "person", field: "ownerBackend", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "backendWorkload", label: "后端工作量", group: "后端", kind: "short", field: "backendWorkload", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "backendStart", label: "后端开始时间", group: "后端", kind: "date", field: "backendStart", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "backendEnd", label: "后端结束时间", group: "后端", kind: "date", field: "backendEnd", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "backendProgress", label: "后端进度", group: "后端", kind: "clamp", field: "backendProgress", width: "156px", minPx: 156, standard: false, core: false },
+  { key: "backendRemark", label: "后端备注", group: "后端", kind: "clamp", field: "backendRemark", width: "176px", minPx: 176, standard: false, core: false },
+
+  { key: "ownerFrontend", label: "前端负责人", group: "前端", kind: "person", field: "ownerFrontend", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "frontendWorkload", label: "前端工作量", group: "前端", kind: "short", field: "frontendWorkload", width: "104px", minPx: 104, standard: false, core: false },
+  { key: "frontendStart", label: "前端开始时间", group: "前端", kind: "date", field: "frontendStart", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "frontendEnd", label: "前端结束时间", group: "前端", kind: "date", field: "frontendEnd", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "frontendProgress", label: "前端进度", group: "前端", kind: "clamp", field: "frontendProgress", width: "156px", minPx: 156, standard: false, core: false },
+  { key: "frontendRemark", label: "前端备注", group: "前端", kind: "clamp", field: "frontendRemark", width: "176px", minPx: 176, standard: false, core: false },
+
+  { key: "ownerTest", label: "测试人员", group: "测试", kind: "person", field: "ownerTest", width: "98px", minPx: 98, standard: false, core: false },
+  { key: "testCaseOwner", label: "用例编写人员", group: "测试", kind: "person", field: "testCaseOwner", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "testCaseWorkload", label: "用例编写工作量", group: "测试", kind: "short", field: "testCaseWorkload", width: "128px", minPx: 128, standard: false, core: false },
+  { key: "testCaseDoneAt", label: "用例完成时间", group: "测试", kind: "date", field: "testCaseDoneAt", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "testRound1DoneAt", label: "首轮测试完成时间", group: "测试", kind: "date", field: "testRound1DoneAt", width: "144px", minPx: 144, standard: false, core: false },
+  { key: "testRound1Progress", label: "首轮测试进度", group: "测试", kind: "clamp", field: "testRound1Progress", width: "156px", minPx: 156, standard: false, core: false },
+  { key: "testRegressDoneAt", label: "回归测试完成时间", group: "测试", kind: "date", field: "testRegressDoneAt", width: "144px", minPx: 144, standard: false, core: false },
+  { key: "testRegressProgress", label: "回归测试进度", group: "测试", kind: "clamp", field: "testRegressProgress", width: "156px", minPx: 156, standard: false, core: false },
+
+  { key: "dataCleanOwner", label: "数据清洗负责人", group: "清洗", kind: "person", field: "dataCleanOwner", width: "128px", minPx: 128, standard: false, core: false },
+  { key: "dataCleanStart", label: "清洗开始时间", group: "清洗", kind: "date", field: "dataCleanStart", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "dataCleanEnd", label: "清洗完成时间", group: "清洗", kind: "date", field: "dataCleanEnd", width: "116px", minPx: 116, standard: false, core: false },
+  { key: "dataCleanRemark", label: "清洗人备注", group: "清洗", kind: "clamp", field: "dataCleanRemark", width: "176px", minPx: 176, standard: false, core: false },
+
+  { key: "platform", label: "平台", group: "扩展", kind: "short", field: "platform", width: "80px", minPx: 80, standard: false, core: false },
+  { key: "releaseActual", label: "正式发版", group: "扩展", kind: "date", field: "releaseActual", width: "96px", minPx: 96, standard: false, core: false },
+  { key: "reporter", label: "提出人", group: "扩展", kind: "person", field: "reporter", width: "90px", minPx: 90, standard: false, core: false },
+  { key: "productDoc", label: "产品文档", group: "扩展", kind: "doc", field: "productDoc", width: "180px", minPx: 180, standard: false, core: false },
+  { key: "techDoc", label: "技术方案", group: "扩展", kind: "doc", field: "techDoc", width: "180px", minPx: 180, standard: false, core: false },
+  { key: "caseBugLink", label: "用例/BUG", group: "扩展", kind: "doc", field: "caseBugLink", width: "180px", minPx: 180, standard: false, core: false },
+];
+const TABLE_COL_MAP = new Map<TaskColKey, TableColDef>(TABLE_COL_DEFS.map((c) => [c.key, c]));
+const TABLE_COL_ORDER = TABLE_COL_DEFS.map((c) => c.key);
+const TABLE_COL_INDEX = new Map<TaskColKey, number>(TABLE_COL_DEFS.map((c, idx) => [c.key, idx]));
+const STANDARD_COL_KEYS = new Set<TaskColKey>(
+  TABLE_COL_DEFS.filter((c) => c.standard).map((c) => c.key),
+);
+const STANDARD_DEFAULT_ORDER = TABLE_COL_DEFS.filter((c) => c.standard).map((c) => c.key);
+const CORE_COL_KEYS = new Set<TaskColKey>(
+  TABLE_COL_DEFS.filter((c) => c.core).map((c) => c.key),
+);
+const TABLE_COL_GROUP_DEFS: TableColGroupDef[] = (
+  ["产品", "后端", "前端", "测试", "清洗", "扩展"] as const
+).map((label) => ({
+  key: label,
+  label,
+  keys: TABLE_COL_DEFS.filter((c) => c.group === label).map((c) => c.key),
+}));
+
+function sortCheckedColsFirst(list: TableColConfigItem[]): TableColConfigItem[] {
+  const checked = list.filter((c) => c.visible);
+  const unchecked = list
+    .filter((c) => !c.visible)
+    .sort(
+      (a, b) =>
+        (TABLE_COL_INDEX.get(a.key as TaskColKey) ?? 9999) -
+        (TABLE_COL_INDEX.get(b.key as TaskColKey) ?? 9999),
+    );
+  return [...checked, ...unchecked];
+}
+
+function buildDefaultTableColumns(mode: "standard" | "full" = "standard"): TableColConfigItem[] {
+  return sortCheckedColsFirst(
+    TABLE_COL_DEFS.map((c) => ({
+      key: c.key,
+      label: c.label,
+      visible: mode === "full" ? c.core : c.standard,
+    })),
+  );
+}
+
+function normalizeTableColumns(
+  saved: Array<{ key: string; visible: boolean }> | undefined,
+  fallbackMode: "standard" | "full" = "standard",
+): TableColConfigItem[] {
+  if (!saved?.length) return buildDefaultTableColumns(fallbackMode);
+  const out: TableColConfigItem[] = [];
+  const used = new Set<TaskColKey>();
+  for (const item of saved) {
+    const def = TABLE_COL_MAP.get(item.key as TaskColKey);
+    if (!def || used.has(def.key)) continue;
+    out.push({ key: def.key, label: def.label, visible: Boolean(item.visible) });
+    used.add(def.key);
+  }
+  for (const def of TABLE_COL_DEFS) {
+    if (!used.has(def.key)) {
+      out.push({
+        key: def.key,
+        label: def.label,
+        visible: false,
+      });
+    }
+  }
+  return out.some((x) => x.visible)
+    ? sortCheckedColsFirst(out)
+    : buildDefaultTableColumns(fallbackMode);
+}
 
 interface TasksViewConfig {
   company: string;
@@ -203,6 +447,7 @@ interface TasksViewConfig {
   uatFrom: string;
   uatTo: string;
   colMode: "standard" | "full";
+  tableColumns?: Array<{ key: TaskColKey; visible: boolean }>;
   size: number;
   sort: "uatPlan" | CustomSortColKey;
   moduleOrder: string[];
@@ -481,19 +726,100 @@ const toggle = (k: "company" | "owner" | "sheets") => {
 
 const ownerSearch = ref("");
 const colMode = ref<"standard" | "full">("standard");
+const tableColumns = ref<TableColConfigItem[]>(buildDefaultTableColumns("standard"));
+const colConfigPopOpen = ref(false);
 const statusColPopOpen = ref(false);
 
+const visibleTableColumns = computed(() =>
+  tableColumns.value
+    .filter((c) => c.visible)
+    .map((c) => TABLE_COL_MAP.get(c.key as TaskColKey))
+    .filter((c): c is TableColDef => Boolean(c)),
+);
+
+const hasFluidDescription = computed(() =>
+  visibleTableColumns.value.some((c) => c.key === "description"),
+);
+
+const tableMinWidth = computed(() =>
+  visibleTableColumns.value.reduce((sum, c) => sum + c.minPx, 0),
+);
+
+function colWidth(col: TableColDef): string | undefined {
+  if (col.key === "description") return undefined;
+  if (col.key === "feature" && !hasFluidDescription.value) return undefined;
+  return col.width;
+}
+
+const colPresetMode = computed<"standard" | "full" | "">(() => {
+  const matchesFull = tableColumns.value.every(
+    (c) => c.visible === CORE_COL_KEYS.has(c.key as TaskColKey),
+  );
+  if (matchesFull) return "full";
+  const matchesStandard = tableColumns.value.every(
+    (c) => c.visible === STANDARD_COL_KEYS.has(c.key as TaskColKey),
+  );
+  return matchesStandard ? "standard" : "";
+});
+
+const isTableColumnsCustomized = computed(() => {
+  if (colPresetMode.value !== "standard") return true;
+  const visibleKeys = visibleTableColumns.value.map((c) => c.key);
+  if (visibleKeys.length !== STANDARD_DEFAULT_ORDER.length) return true;
+  return visibleKeys.some((k, idx) => k !== STANDARD_DEFAULT_ORDER[idx]);
+});
+
 watch(statusColPopOpen, (v) => {
-  if (v) activeSortPop.value = "";
+  if (v) {
+    activeSortPop.value = "";
+    colConfigPopOpen.value = false;
+  }
+});
+
+watch(colConfigPopOpen, (v) => {
+  if (v) {
+    activeSortPop.value = "";
+    statusColPopOpen.value = false;
+  }
 });
 
 function setSortPop(col: string, val: boolean) {
   if (val) {
     statusColPopOpen.value = false;
+    colConfigPopOpen.value = false;
     activeSortPop.value = col;
   } else if (activeSortPop.value === col) {
     activeSortPop.value = "";
   }
+}
+
+function setColPreset(mode: "standard" | "full") {
+  colMode.value = mode;
+  tableColumns.value = sortCheckedColsFirst(
+    tableColumns.value.map((c) => ({
+      ...c,
+      visible:
+        mode === "full"
+          ? CORE_COL_KEYS.has(c.key as TaskColKey)
+          : STANDARD_COL_KEYS.has(c.key as TaskColKey),
+    })),
+  );
+}
+
+function applyTableColumns(next: TableColConfigItem[]) {
+  tableColumns.value = sortCheckedColsFirst(next.map((c) => ({ ...c })));
+  colMode.value = colPresetMode.value === "full" ? "full" : "standard";
+  if (activeSortPop.value && !next.some((c) => c.key === activeSortPop.value && c.visible)) {
+    activeSortPop.value = "";
+  }
+  if (!next.some((c) => c.key === "status" && c.visible)) {
+    statusColPopOpen.value = false;
+  }
+}
+
+function resetTableColumns() {
+  colMode.value = "standard";
+  tableColumns.value = buildDefaultTableColumns("standard");
 }
 
 function saveCustomSortOrders() {
@@ -508,6 +834,8 @@ function saveCustomSortOrders() {
 const cellDetail = reactive({
   visible: false,
   rowId: "",
+  taskId: "",
+  label: "业务描述",
   text: "",
   left: 0,
   top: 0,
@@ -519,7 +847,13 @@ function hideCellDetail() {
   cellDetail.rowId = "";
 }
 
-function toggleCellDetail(e: MouseEvent, rowId: string, text: string) {
+function toggleCellDetail(
+  e: MouseEvent,
+  rowId: string,
+  text: string,
+  taskId?: string,
+  label = "业务描述",
+) {
   const el = e.currentTarget as HTMLElement | null;
   const content = (text || "").trim();
   if (!el || !content) {
@@ -543,11 +877,35 @@ function toggleCellDetail(e: MouseEvent, rowId: string, text: string) {
   const placeTop = spaceBelow < 240 && rect.top > spaceBelow;
   const top = placeTop ? rect.top - 6 : rect.bottom + 6;
   cellDetail.rowId = rowId;
+  cellDetail.taskId = taskId || rowId;
+  cellDetail.label = label;
   cellDetail.text = content;
   cellDetail.left = left;
   cellDetail.top = top;
   cellDetail.placeTop = placeTop;
   cellDetail.visible = true;
+}
+
+function colText(t: Task, col: TableColDef): string {
+  const field = col.field ?? (col.key as keyof Task);
+  const v = t[field];
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function colDate(t: Task, col: TableColDef): string | null {
+  const field = col.field ?? (col.key as keyof Task);
+  const v = t[field];
+  return typeof v === "string" && v ? v : null;
+}
+
+function parseDocCell(raw: string): { text: string; url: string | null } {
+  const s = (raw || "").trim();
+  if (!s) return { text: "", url: null };
+  const m = s.match(/https?:\/\/[^\s"'<>]+/i);
+  if (!m) return { text: s, url: null };
+  const url = m[0];
+  const rest = s.replace(url, "").trim();
+  return { text: rest || url, url };
 }
 
 function onGlobalClick() {
@@ -842,7 +1200,7 @@ function scheduleSavePreferences(cfg: TasksViewConfig) {
   if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
   prefsSaveTimer = setTimeout(() => {
     flushSavePreferences(false);
-  }, 350);
+  }, 120);
 }
 
 watch(
@@ -852,9 +1210,13 @@ watch(
     status: [...filters.status],
     overdue: filters.overdue,
     uatMode: uatMode.value,
-    uatFrom: filters.uatFrom,
-    uatTo: filters.uatTo,
+    uatFrom: filters.uatFrom || "",
+    uatTo: filters.uatTo || "",
     colMode: colMode.value,
+    tableColumns: tableColumns.value.map((c) => ({
+      key: c.key as TaskColKey,
+      visible: c.visible,
+    })),
     size: size.value,
     sort: (activeCustomSorts.value[0] ?? "uatPlan") as "uatPlan" | CustomSortColKey,
     moduleOrder: [...(customSortOrders.module ?? [])],
@@ -938,8 +1300,10 @@ function applyTasksPreferences(cfg: TasksViewConfig | null) {
     filters.uatTo = cfg?.uatTo || "";
   }
 
-  colMode.value = cfg?.colMode === "full" ? "full" : "standard";
-  size.value = cfg?.size && [20, 50, 100].includes(cfg.size) ? cfg.size : 50;
+  const fallbackMode = cfg?.colMode === "full" ? "full" : "standard";
+  tableColumns.value = normalizeTableColumns(cfg?.tableColumns, fallbackMode);
+  colMode.value = colPresetMode.value === "full" ? "full" : fallbackMode;
+  size.value = cfg?.size && [20, 50, 100, 200].includes(cfg.size) ? cfg.size : 50;
 
   const setColOrder = (key: CustomSortColKey, list: string[] | undefined, valid: Set<string>) => {
     const filtered = (list ?? []).filter((v) => valid.has(v));
@@ -1160,6 +1524,7 @@ async function resetDefaultView() {
   filters.uatFrom = r.uatFrom;
   filters.uatTo = r.uatTo;
   colMode.value = "standard";
+  tableColumns.value = buildDefaultTableColumns("standard");
   size.value = 50;
   delete customSortOrders.module;
   delete customSortOrders.testResult;
@@ -1206,6 +1571,8 @@ function disabledEndDate(d: Date) {
 }
 
 function onUatRangeChange() {
+  filters.uatFrom = filters.uatFrom || "";
+  filters.uatTo = filters.uatTo || "";
   uatMode.value = !filters.uatFrom && !filters.uatTo ? "all" : "custom";
   page.value = 1;
   loadList();
@@ -1292,9 +1659,117 @@ function handleUserMenu(cmd: string) {
   }
 }
 
-function openTask(t: Task) {
-  hideCellDetail();
-  detail.value = t;
+const PROGRESS_STEPS = [0, 20, 40, 60, 80, 100] as const;
+
+function parseProgressPct(raw: unknown): number | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,3})\s*%?$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+
+function progressTrackWidth(raw: unknown): string {
+  const pct = parseProgressPct(raw);
+  if (pct === null || pct <= 0) return "0%";
+  const cols = 1 + (pct / 100) * 5;
+  return `${Math.min(100, (cols / 6) * 100).toFixed(2)}%`;
+}
+
+function selectProgressStep(key: string, step: number) {
+  const target = `${step}%`;
+  const curPct = parseProgressPct(form[key]);
+  if (curPct === step && /^\d{1,3}\s*%?$/.test(String(form[key] ?? "").trim())) {
+    form[key] = "";
+    return;
+  }
+  form[key] = target;
+}
+
+const ROLE_EDIT_CARDS = [
+  {
+    key: "product",
+    role: "产品",
+    badgeClass: "is-product",
+    multiOwner: false,
+    ownerKey: "ownerProduct",
+    workloadKey: "workload",
+    startKey: "productStart",
+    endKey: "productEnd",
+    progressKey: "progressText",
+    remarkKey: "productRemark",
+  },
+  {
+    key: "backend",
+    role: "后端",
+    badgeClass: "is-backend",
+    multiOwner: true,
+    ownerKey: "ownerBackendList",
+    workloadKey: "backendWorkload",
+    startKey: "backendStart",
+    endKey: "backendEnd",
+    progressKey: "backendProgress",
+    remarkKey: "backendRemark",
+  },
+  {
+    key: "frontend",
+    role: "前端",
+    badgeClass: "is-frontend",
+    multiOwner: true,
+    ownerKey: "ownerFrontendList",
+    workloadKey: "frontendWorkload",
+    startKey: "frontendStart",
+    endKey: "frontendEnd",
+    progressKey: "frontendProgress",
+    remarkKey: "frontendRemark",
+  },
+] as const;
+
+const FIELD_DIFF_LABELS: Record<string, string> = {
+  feature: "功能名称",
+  description: "业务描述",
+  status: "状态",
+  priority: "优先级",
+  type: "任务类型",
+  module: "功能模块",
+  uatPlan: "计划UAT",
+  ownerProduct: "产品负责人",
+  workload: "产品工作量",
+  productStart: "产品开始时间",
+  productEnd: "产品结束时间",
+  progressText: "产品进度",
+  productRemark: "产品备注",
+  ownerBackend: "后端负责人",
+  backendWorkload: "后端工作量",
+  backendStart: "后端开始时间",
+  backendEnd: "后端结束时间",
+  backendProgress: "后端进度",
+  backendRemark: "后端备注",
+  ownerFrontend: "前端负责人",
+  frontendWorkload: "前端工作量",
+  frontendStart: "前端开始时间",
+  frontendEnd: "前端结束时间",
+  frontendProgress: "前端进度",
+  frontendRemark: "前端备注",
+};
+
+const splitPeopleNames = (s?: string) =>
+  (s || "")
+    .split(/[,，、/]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+function roleOwnerOptions(cur: string | string[]) {
+  const set = new Set(meta.value.people.map((p) => p.name));
+  const extras = Array.isArray(cur) ? cur : cur ? [cur] : [];
+  for (const n of extras) {
+    if (n && !set.has(n)) set.add(n);
+  }
+  return [...set];
+}
+
+function assignFormFromTask(t: Task) {
   Object.assign(form, {
     status: t.status,
     priority: t.priority,
@@ -1303,7 +1778,73 @@ function openTask(t: Task) {
     feature: t.feature,
     description: t.description,
     uatPlan: t.uatPlan ?? "",
+    ownerProduct: splitPeopleNames(t.ownerProduct)[0] ?? "",
+    workload: t.workload ?? "",
+    productStart: t.productStart ?? "",
+    productEnd: t.productEnd ?? "",
+    progressText: t.progressText ?? "",
+    productRemark: t.productRemark ?? "",
+    ownerBackendList: splitPeopleNames(t.ownerBackend),
+    backendWorkload: t.backendWorkload ?? "",
+    backendStart: t.backendStart ?? "",
+    backendEnd: t.backendEnd ?? "",
+    backendProgress: t.backendProgress ?? "",
+    backendRemark: t.backendRemark ?? "",
+    ownerFrontendList: splitPeopleNames(t.ownerFrontend),
+    frontendWorkload: t.frontendWorkload ?? "",
+    frontendStart: t.frontendStart ?? "",
+    frontendEnd: t.frontendEnd ?? "",
+    frontendProgress: t.frontendProgress ?? "",
+    frontendRemark: t.frontendRemark ?? "",
   });
+}
+
+function buildPatchFields(): Record<string, string> {
+  return {
+    status: String(form.status ?? ""),
+    priority: String(form.priority ?? ""),
+    type: String(form.type ?? ""),
+    module: String(form.module ?? ""),
+    feature: String(form.feature ?? ""),
+    description: String(form.description ?? ""),
+    uatPlan: String(form.uatPlan ?? ""),
+    ownerProduct: String(form.ownerProduct ?? ""),
+    workload: String(form.workload ?? ""),
+    productStart: String(form.productStart ?? ""),
+    productEnd: String(form.productEnd ?? ""),
+    progressText: String(form.progressText ?? ""),
+    productRemark: String(form.productRemark ?? ""),
+    ownerBackend: Array.isArray(form.ownerBackendList) ? form.ownerBackendList.join(",") : "",
+    backendWorkload: String(form.backendWorkload ?? ""),
+    backendStart: String(form.backendStart ?? ""),
+    backendEnd: String(form.backendEnd ?? ""),
+    backendProgress: String(form.backendProgress ?? ""),
+    backendRemark: String(form.backendRemark ?? ""),
+    ownerFrontend: Array.isArray(form.ownerFrontendList) ? form.ownerFrontendList.join(",") : "",
+    frontendWorkload: String(form.frontendWorkload ?? ""),
+    frontendStart: String(form.frontendStart ?? ""),
+    frontendEnd: String(form.frontendEnd ?? ""),
+    frontendProgress: String(form.frontendProgress ?? ""),
+    frontendRemark: String(form.frontendRemark ?? ""),
+  };
+}
+
+const detailDocLinks = computed(() => {
+  const t = detail.value;
+  if (!t) return [];
+  return [
+    { label: "产品文档", raw: t.productDoc || "" },
+    { label: "技术方案", raw: t.techDoc || "" },
+    { label: "用例/BUG", raw: t.caseBugLink || "" },
+  ]
+    .filter((x) => x.raw.trim().length > 0)
+    .map((x) => ({ label: x.label, raw: x.raw, ...parseDocCell(x.raw) }));
+});
+
+function openTask(t: Task) {
+  hideCellDetail();
+  detail.value = t;
+  assignFormFromTask(t);
 }
 
 function closeDetail() {
@@ -1314,17 +1855,15 @@ async function saveTask() {
   if (!detail.value) return;
   saving.value = true;
   try {
+    const fields = buildPatchFields();
     const preview = await api<any>(`/api/tasks/${detail.value.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fields: { ...form } }),
+      body: JSON.stringify({ fields }),
     });
-    if (preview.changed === false && preview.dryRun === false) {
-      ElMessage.info("没有改动");
-    }
     if (preview.dryRun) {
       const lines = Object.entries<any>(preview.diff)
-        .map(([k, v]) => `${k}: ${v.from || "—"} → ${v.to || "—"}`)
+        .map(([k, v]) => `${FIELD_DIFF_LABELS[k] ?? k}: ${v.from || "—"} → ${v.to || "—"}`)
         .join("\n");
       await ElMessageBox.confirm(lines, "确认写入 WPS？", {
         confirmButtonText: "写入",
@@ -1334,14 +1873,15 @@ async function saveTask() {
       const done = await api<any>(`/api/tasks/${detail.value.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fields: { ...form }, confirm: true }),
+        body: JSON.stringify({ fields, confirm: true }),
       });
       ElMessage.success("已写入 WPS");
       detail.value = done.task;
+      assignFormFromTask(done.task);
+      await Promise.all([loadList(), loadStats(), loadScopedStats()]);
     } else {
       ElMessage.info("没有改动");
     }
-    await Promise.all([loadList(), loadStats(), loadScopedStats()]);
   } catch (e: any) {
     if (e !== "cancel") ElMessage.error(e.message ?? String(e));
   } finally {
@@ -1609,6 +2149,7 @@ async function backToLocalWorkspace() {
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") {
     statusColPopOpen.value = false;
+    colConfigPopOpen.value = false;
     activeSortPop.value = "";
     hideCellDetail();
     if (detail.value) closeDetail();
@@ -1625,6 +2166,7 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("click", onGlobalClick);
   window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("beforeunload", onPageHide);
   const sp = new URLSearchParams(location.search);
   if (sp.get("q")) filters.q = sp.get("q")!;
   await initSession(sp.get("open"));
@@ -1635,6 +2177,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("click", onGlobalClick);
   window.removeEventListener("pagehide", onPageHide);
+  window.removeEventListener("beforeunload", onPageHide);
 });
 </script>
 
@@ -1996,7 +2539,7 @@ onBeforeUnmount(() => {
                 :editable="false"
                 clearable
                 class="uat-date-input"
-                @change="onUatRangeChange"
+                @change="(val: string | null) => { filters.uatFrom = val || ''; onUatRangeChange(); }"
               />
               <span class="uat-range-sep">至</span>
               <el-date-picker
@@ -2008,7 +2551,7 @@ onBeforeUnmount(() => {
                 :editable="false"
                 clearable
                 class="uat-date-input"
-                @change="onUatRangeChange"
+                @change="(val: string | null) => { filters.uatTo = val || ''; onUatRangeChange(); }"
               />
             </div>
 
@@ -2106,29 +2649,32 @@ onBeforeUnmount(() => {
             <div class="seg">
               <button
                 type="button"
-                :class="{ on: colMode === 'standard' }"
-                @click="colMode = 'standard'"
+                :class="{ on: colPresetMode === 'standard' }"
+                @click="setColPreset('standard')"
               >
                 标准 12 列
               </button>
               <button
                 type="button"
-                :class="{ on: colMode === 'full' }"
-                @click="colMode = 'full'"
+                :class="{ on: colPresetMode === 'full' }"
+                @click="setColPreset('full')"
               >
-                全量 16 列
+                核心 16 列
               </button>
             </div>
 
             <el-button v-if="hasFilter()" text @click="clearAll()">清空筛选</el-button>
             <el-button text @click="resetDefaultView()">恢复默认</el-button>
 
-            <span class="summary-meta">
-              共 {{ total }} 条 · 第 {{ page }} 页
-              <template v-if="activeSortRules.length">
-                · 排序：{{ activeSortRules.map((r) => SORT_LABELS[r.key]).join(" › ") }}
-              </template>
-            </span>
+            <ColumnConfigPopover
+              v-model:visible="colConfigPopOpen"
+              :columns="tableColumns"
+              :groups="TABLE_COL_GROUP_DEFS"
+              :default-order="TABLE_COL_ORDER"
+              :is-customized="isTableColumnsCustomized"
+              @confirm="applyTableColumns"
+              @reset="resetTableColumns"
+            />
           </div>
         </section>
 
@@ -2136,46 +2682,20 @@ onBeforeUnmount(() => {
         <section class="tbl-card">
 
           <div class="tbl-wrap" @scroll="hideCellDetail">
-            <table :class="colMode === 'standard' ? 'standard-mode' : 'full-mode'">
-              <colgroup v-if="colMode === 'standard'">
-                <col style="width: 66px" />
-                <col style="width: 88px" />
-                <col style="width: 102px" />
-                <col style="width: 16%" />
-                <col />
-                <col style="width: 86px" />
-                <col style="width: 126px" />
-                <col style="width: 98px" />
-                <col style="width: 132px" />
-                <col style="width: 92px" />
-                <col style="width: 72px" />
-                <col style="width: 70px" />
-              </colgroup>
-              <colgroup v-else>
-                <col style="width: 66px" />
-                <col style="width: 88px" />
-                <col style="width: 102px" />
-                <col style="width: 14%" />
-                <col />
-                <col style="width: 86px" />
-                <col style="width: 126px" />
-                <col style="width: 150px" />
-                <col style="width: 156px" />
-                <col style="width: 98px" />
-                <col style="width: 132px" />
-                <col style="width: 94px" />
-                <col style="width: 92px" />
-                <col style="width: 84px" />
-                <col style="width: 72px" />
-                <col style="width: 70px" />
+            <table :style="{ minWidth: `${tableMinWidth}px` }">
+              <colgroup>
+                <col
+                  v-for="col in visibleTableColumns"
+                  :key="col.key"
+                  :style="colWidth(col) ? { width: colWidth(col) } : undefined"
+                />
               </colgroup>
 
               <thead>
                 <tr>
-                  <th>记录</th>
-                  <th>公司</th>
-                  <th>
+                  <th v-for="col in visibleTableColumns" :key="col.key">
                     <SortOrderPopover
+                      v-if="col.key === 'module'"
                       col-key="module"
                       label="功能模块"
                       :visible="activeSortPop === 'module'"
@@ -2192,12 +2712,9 @@ onBeforeUnmount(() => {
                         <span v-else class="mod-tag" :style="moduleStyle(value)">{{ value }}</span>
                       </template>
                     </SortOrderPopover>
-                  </th>
-                  <th>功能名称</th>
-                  <th>业务描述</th>
-                  <th>处理人</th>
-                  <th>
+
                     <SortOrderPopover
+                      v-else-if="col.key === 'testResult'"
                       col-key="testResult"
                       label="测试结果"
                       :visible="activeSortPop === 'testResult'"
@@ -2214,12 +2731,8 @@ onBeforeUnmount(() => {
                         <span v-else class="test-pill" :class="testResultClass(value)">{{ value }}</span>
                       </template>
                     </SortOrderPopover>
-                  </th>
-                  <th v-if="colMode === 'full'">测试结果备注</th>
-                  <th v-if="colMode === 'full'">原始/反馈需求</th>
-                  <th>附件</th>
-                  <th>
-                    <div class="th-filter-wrap">
+
+                    <div v-else-if="col.key === 'status'" class="th-filter-wrap">
                       <SortOrderPopover
                         col-key="status"
                         label="状态"
@@ -2291,12 +2804,9 @@ onBeforeUnmount(() => {
                         </div>
                       </el-popover>
                     </div>
+
+                    <span v-else>{{ col.label }}</span>
                   </th>
-                  <th v-if="colMode === 'full'">记录日期</th>
-                  <th>计划UAT</th>
-                  <th v-if="colMode === 'full'">发版</th>
-                  <th>类型</th>
-                  <th>优先级</th>
                 </tr>
               </thead>
 
@@ -2311,129 +2821,170 @@ onBeforeUnmount(() => {
                   }"
                   @dblclick="openTask(t)"
                 >
-                  <td class="cell-id">#{{ t.id }}</td>
-                  <td>
-                    <span
-                      v-if="t.company"
-                      class="co-pill"
-                      :style="{ backgroundColor: companyColor(t.company) }"
-                      :title="t.company"
-                    >
-                      {{ t.company }}
-                    </span>
-                    <span v-else class="muted">—</span>
-                  </td>
-                  <td>
-                    <span
-                      v-if="t.module"
-                      class="mod-tag"
-                      :style="moduleStyle(t.module)"
-                      :title="t.module"
-                    >
-                      {{ t.module }}
-                    </span>
-                    <span v-else class="muted">—</span>
-                  </td>
-                  <td><div class="title" :title="t.feature">{{ t.feature }}</div></td>
-                  <td>
-                    <div
-                      class="desc-clamp"
-                      :class="{ active: cellDetail.visible && cellDetail.rowId === t.id }"
-                      @click="toggleCellDetail($event, t.id, t.description)"
-                    >
-                      {{ t.description || "—" }}
-                    </div>
-                  </td>
-                  <td>
-                    <span v-if="t.ownerProduct" class="person-cell" :title="t.ownerProduct">
-                      <span class="ell">{{ t.ownerProduct }}</span>
-                    </span>
-                    <span v-else class="unassigned">未指派</span>
-                  </td>
+                  <td
+                    v-for="col in visibleTableColumns"
+                    :key="col.key"
+                    :class="{
+                      'cell-id': col.kind === 'id',
+                      date: col.kind === 'date',
+                      late: col.key === 'uatPlan' && (t.overdueDays ?? 0) > 0,
+                    }"
+                    :title="col.kind === 'date' ? colDate(t, col) || '' : undefined"
+                    @click="col.kind === 'attachments' ? $event.stopPropagation() : undefined"
+                  >
+                    <template v-if="col.kind === 'id'">#{{ t.id }}</template>
 
-                  <td>
-                    <span
-                      v-if="t.testResult"
-                      class="test-pill"
-                      :class="testResultClass(t.testResult)"
-                      :title="t.testResult"
-                    >
-                      {{ t.testResult }}
-                    </span>
-                    <span v-else class="muted">—</span>
-                  </td>
-
-                  <td v-if="colMode === 'full'">
-                    <div class="desc-single" :title="t.testResultRemark">
-                      {{ t.testResultRemark || "—" }}
-                    </div>
-                  </td>
-
-                  <td v-if="colMode === 'full'">
-                    <div class="desc-single" :title="t.sourceText">
-                      {{ t.sourceText || "—" }}
-                    </div>
-                  </td>
-
-                  <td @click.stop>
-                    <div v-if="attCount(t)" class="atts">
-                      <el-image
-                        v-for="(a, i) in (t.attachments ?? []).slice(0, 2)"
-                        :key="a.uploadId"
-                        class="thumb"
-                        :src="`/api/att/${a.uploadId}`"
-                        fit="cover"
-                        lazy
-                        :preview-src-list="imgs(t)"
-                        :initial-index="i"
-                        preview-teleported
-                        hide-on-click-modal
+                    <template v-else-if="col.kind === 'company'">
+                      <span
+                        v-if="t.company"
+                        class="co-pill"
+                        :style="{ backgroundColor: companyColor(t.company) }"
+                        :title="t.company"
                       >
-                        <template #error>
-                          <div class="thumb-err" :title="a.name">
-                            <el-icon :size="15"><Picture /></el-icon>
-                          </div>
-                        </template>
-                      </el-image>
-                      <span v-if="attCount(t) > 2" class="att-more">+{{ attCount(t) - 2 }}</span>
-                    </div>
-                    <span v-else class="muted">—</span>
-                  </td>
+                        {{ t.company }}
+                      </span>
+                      <span v-else class="muted">—</span>
+                    </template>
 
-                  <td>
-                    <span class="st-pill" :class="statusBadgeClass(t.status)">
-                      {{ t.status }}
-                    </span>
-                  </td>
+                    <template v-else-if="col.kind === 'module'">
+                      <span
+                        v-if="t.module"
+                        class="mod-tag"
+                        :style="moduleStyle(t.module)"
+                        :title="t.module"
+                      >
+                        {{ t.module }}
+                      </span>
+                      <span v-else class="muted">—</span>
+                    </template>
 
-                  <td v-if="colMode === 'full'" class="date" :title="t.openedAt || ''">
-                    {{ fmt(t.openedAt) }}
-                  </td>
+                    <template v-else-if="col.kind === 'feature'">
+                      <div class="title" :title="t.feature">{{ t.feature }}</div>
+                    </template>
 
-                  <td class="date" :class="{ late: (t.overdueDays ?? 0) > 0 }" :title="t.uatPlan || ''">
-                    {{ fmt(t.uatPlan) }}<span v-if="(t.overdueDays ?? 0) > 0" class="late-badge">+{{ t.overdueDays }}d</span>
-                  </td>
+                    <template v-else-if="col.kind === 'clamp'">
+                      <div
+                        class="desc-clamp"
+                        :class="{ active: cellDetail.visible && cellDetail.rowId === `${t.id}:${col.key}` }"
+                        @click="toggleCellDetail($event, `${t.id}:${col.key}`, colText(t, col), t.id, col.label)"
+                      >
+                        {{ colText(t, col) || "—" }}
+                      </div>
+                    </template>
 
-                  <td v-if="colMode === 'full'">
-                    <span v-if="t.releaseKind" class="rel-pill" :class="releaseKindClass(t.releaseKind)">
-                      {{ t.releaseKind }}
-                    </span>
-                    <span v-else class="muted">—</span>
-                  </td>
+                    <template v-else-if="col.kind === 'person'">
+                      <span v-if="colText(t, col)" class="person-cell" :title="colText(t, col)">
+                        <span class="ell">{{ colText(t, col) }}</span>
+                      </span>
+                      <span v-else :class="col.key === 'owner' ? 'unassigned' : 'muted'">
+                        {{ col.key === 'owner' ? "未指派" : "—" }}
+                      </span>
+                    </template>
 
-                  <td>
-                    <span v-if="t.type" class="type-tag" :class="typeClass(t.type)">{{ t.type }}</span>
-                    <span v-else class="muted">—</span>
-                  </td>
+                    <template v-else-if="col.kind === 'testResult'">
+                      <span
+                        v-if="t.testResult"
+                        class="test-pill"
+                        :class="testResultClass(t.testResult)"
+                        :title="t.testResult"
+                      >
+                        {{ t.testResult }}
+                      </span>
+                      <span v-else class="muted">—</span>
+                    </template>
 
-                  <td>
-                    <span class="pri" :class="t.priority">{{ t.priority || "—" }}</span>
+                    <template v-else-if="col.kind === 'single'">
+                      <div class="desc-single" :title="colText(t, col)">
+                        {{ colText(t, col) || "—" }}
+                      </div>
+                    </template>
+
+                    <template v-else-if="col.kind === 'short'">
+                      <span class="mono" :class="{ muted: !colText(t, col) }" :title="colText(t, col)">
+                        {{ colText(t, col) || "—" }}
+                      </span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'doc'">
+                      <a
+                        v-if="parseDocCell(colText(t, col)).url"
+                        class="doc-link"
+                        :href="parseDocCell(colText(t, col)).url!"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        :title="colText(t, col)"
+                        @click.stop
+                      >
+                        <el-icon :size="12"><Link /></el-icon>
+                        <span>{{ parseDocCell(colText(t, col)).text }}</span>
+                      </a>
+                      <div
+                        v-else-if="colText(t, col)"
+                        class="desc-clamp"
+                        :class="{ active: cellDetail.visible && cellDetail.rowId === `${t.id}:${col.key}` }"
+                        @click="toggleCellDetail($event, `${t.id}:${col.key}`, colText(t, col), t.id, col.label)"
+                      >
+                        {{ colText(t, col) }}
+                      </div>
+                      <span v-else class="muted">—</span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'attachments'">
+                      <div v-if="attCount(t)" class="atts">
+                        <el-image
+                          v-for="(a, i) in (t.attachments ?? []).slice(0, 2)"
+                          :key="a.uploadId"
+                          class="thumb"
+                          :src="`/api/att/${a.uploadId}`"
+                          fit="cover"
+                          lazy
+                          :preview-src-list="imgs(t)"
+                          :initial-index="i"
+                          preview-teleported
+                          hide-on-click-modal
+                        >
+                          <template #error>
+                            <div class="thumb-err" :title="a.name">
+                              <el-icon :size="15"><Picture /></el-icon>
+                            </div>
+                          </template>
+                        </el-image>
+                        <span v-if="attCount(t) > 2" class="att-more">+{{ attCount(t) - 2 }}</span>
+                      </div>
+                      <span v-else class="muted">—</span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'status'">
+                      <span class="st-pill" :class="statusBadgeClass(t.status)">
+                        {{ t.status }}
+                      </span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'date'">
+                      {{ fmt(colDate(t, col)) }}<span v-if="col.key === 'uatPlan' && (t.overdueDays ?? 0) > 0" class="late-badge">+{{ t.overdueDays }}d</span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'releaseKind'">
+                      <span v-if="t.releaseKind" class="rel-pill" :class="releaseKindClass(t.releaseKind)">
+                        {{ t.releaseKind }}
+                      </span>
+                      <span v-else class="muted">—</span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'type'">
+                      <span v-if="t.type" class="type-tag" :class="typeClass(t.type)">{{ t.type }}</span>
+                      <span v-else class="muted">—</span>
+                    </template>
+
+                    <template v-else-if="col.kind === 'priority'">
+                      <span class="pri" :class="t.priority">{{ t.priority || "—" }}</span>
+                    </template>
                   </td>
                 </tr>
 
                 <tr v-if="!rows.length">
                   <td
-                    :colspan="colMode === 'standard' ? 12 : 16"
+                    :colspan="visibleTableColumns.length"
                     style="text-align: center; color: var(--dim); padding: 48px 16px"
                   >
                     {{ loading ? "加载中…" : "当前筛选条件下暂无匹配任务" }}
@@ -2479,7 +3030,7 @@ onBeforeUnmount(() => {
       @click.stop
     >
       <div class="cell-full-head">
-        <span>#{{ cellDetail.rowId }} · 业务描述全文</span>
+        <span>#{{ cellDetail.taskId }} · {{ cellDetail.label }}全文</span>
         <button type="button" class="cell-full-close" aria-label="关闭" @click="hideCellDetail">
           <el-icon :size="13"><Close /></el-icon>
         </button>
@@ -2652,6 +3203,46 @@ onBeforeUnmount(() => {
                   <span v-else class="muted">未测试</span>
                 </span>
               </div>
+              <div class="d-kv">
+                <span class="dk">测试人员</span>
+                <span v-if="detail.ownerTest" class="person-cell">
+                  <span
+                    class="person-av d-av-sm"
+                    :style="{
+                      background: avatarStyle(detail.ownerTest).bg,
+                      color: avatarStyle(detail.ownerTest).fg,
+                    }"
+                  >
+                    {{ detail.ownerTest.slice(0, 1) }}
+                  </span>
+                  <span class="d-owner-name">{{ detail.ownerTest }}</span>
+                </span>
+                <span v-else class="unassigned">未指派</span>
+              </div>
+              <div v-if="detail.testCaseOwner || detail.testCaseWorkload || detail.testCaseDoneAt" class="d-kv">
+                <span class="dk">用例编写</span>
+                <span class="dv mono">
+                  {{ detail.testCaseOwner || "—" }}
+                  <template v-if="detail.testCaseWorkload"> · {{ detail.testCaseWorkload }}</template>
+                  <template v-if="detail.testCaseDoneAt"> · {{ detail.testCaseDoneAt }}</template>
+                </span>
+              </div>
+              <div v-if="detail.testRound1DoneAt || detail.testRound1Progress" class="d-kv">
+                <span class="dk">首轮测试</span>
+                <span class="dv">
+                  <span v-if="detail.testRound1DoneAt" class="mono">{{ detail.testRound1DoneAt }}</span>
+                  <span v-if="detail.testRound1DoneAt && detail.testRound1Progress"> · </span>
+                  <span v-if="detail.testRound1Progress">{{ detail.testRound1Progress }}</span>
+                </span>
+              </div>
+              <div v-if="detail.testRegressDoneAt || detail.testRegressProgress" class="d-kv">
+                <span class="dk">回归测试</span>
+                <span class="dv">
+                  <span v-if="detail.testRegressDoneAt" class="mono">{{ detail.testRegressDoneAt }}</span>
+                  <span v-if="detail.testRegressDoneAt && detail.testRegressProgress"> · </span>
+                  <span v-if="detail.testRegressProgress">{{ detail.testRegressProgress }}</span>
+                </span>
+              </div>
               <div class="d-side-remark">
                 <span class="dk">测试备注</span>
                 <div class="d-side-box" :class="{ empty: !detail.testResultRemark }">
@@ -2665,38 +3256,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="d-side-card">
-              <div class="d-side-title">负责团队</div>
-              <div class="d-owner-list">
-                <div
-                  v-for="item in [
-                    { role: '产品', name: detail.ownerProduct },
-                    { role: '后端', name: detail.ownerBackend },
-                    { role: '前端', name: detail.ownerFrontend },
-                    { role: '测试', name: detail.ownerTest },
-                  ]"
-                  :key="item.role"
-                  class="d-owner-row"
-                >
-                  <span class="dk">{{ item.role }}</span>
-                  <span v-if="item.name" class="person-cell">
-                    <span
-                      class="person-av d-av-sm"
-                      :style="{
-                        background: avatarStyle(item.name).bg,
-                        color: avatarStyle(item.name).fg,
-                      }"
-                    >
-                      {{ item.name.slice(0, 1) }}
-                    </span>
-                    <span class="d-owner-name">{{ item.name }}</span>
-                  </span>
-                  <span v-else class="unassigned">未指派</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-side-card">
-              <div class="d-side-title">时间与发版</div>
+              <div class="d-side-title">时间与基础信息</div>
               <div class="d-kv">
                 <span class="dk">记录日期</span>
                 <span class="dv mono">{{ detail.openedAt || "—" }}</span>
@@ -2715,16 +3275,201 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <div class="d-kv">
-                <span class="dk">产品进度</span>
-                <span class="dv">{{ detail.progressText || "—" }}</span>
-              </div>
-              <div class="d-kv">
                 <span class="dk">适用平台</span>
                 <span class="dv">{{ detail.platform || "—" }}</span>
               </div>
               <div class="d-kv">
                 <span class="dk">所属企业</span>
                 <span class="dv">{{ detail.companyAll || detail.company || "—" }}</span>
+              </div>
+              <div v-if="detail.reporter" class="d-kv">
+                <span class="dk">提出人</span>
+                <span class="dv">{{ detail.reporter }}</span>
+              </div>
+              <div v-if="detail.dataCleanOwner || detail.dataCleanStart || detail.dataCleanEnd || detail.dataCleanRemark" class="d-side-remark">
+                <span class="dk">数据清洗</span>
+                <div class="d-side-box">
+                  <template v-if="detail.dataCleanOwner">{{ detail.dataCleanOwner }}</template>
+                  <template v-if="detail.dataCleanStart || detail.dataCleanEnd">
+                    （{{ detail.dataCleanStart || "—" }} ~ {{ detail.dataCleanEnd || "—" }}）
+                  </template>
+                  <template v-if="detail.dataCleanRemark">
+                    {{ detail.dataCleanOwner || detail.dataCleanStart || detail.dataCleanEnd ? "\n" : "" }}{{ detail.dataCleanRemark }}
+                  </template>
+                </div>
+              </div>
+              <template v-if="detailDocLinks.length">
+                <div class="d-side-subhead">关联文档</div>
+                <div v-for="doc in detailDocLinks" :key="doc.label" class="d-doc-row">
+                  <span class="dk">{{ doc.label }}</span>
+                  <a
+                    v-if="doc.url"
+                    class="doc-link"
+                    :href="doc.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :title="doc.raw"
+                  >
+                    <el-icon :size="12"><Link /></el-icon>
+                    <span>{{ doc.text }}</span>
+                  </a>
+                  <span v-else class="dv" :title="doc.raw">{{ doc.text }}</span>
+                </div>
+              </template>
+            </div>
+          </aside>
+
+          <aside class="d-roles">
+            <div v-for="card in ROLE_EDIT_CARDS" :key="card.key" class="d-role-card">
+              <div class="d-role-head">
+                <span class="d-role-badge" :class="card.badgeClass">{{ card.role }}</span>
+                <el-select
+                  v-model="form[card.ownerKey]"
+                  size="small"
+                  :multiple="card.multiOwner"
+                  clearable
+                  filterable
+                  placeholder="未指派"
+                  class="d-role-owner-select"
+                >
+                  <template #label="{ value }">
+                    <span
+                      v-if="!card.multiOwner && value"
+                      class="owner-pill sel-tag"
+                      :style="{
+                        background: avatarStyle(String(value)).bg,
+                        color: avatarStyle(String(value)).fg,
+                      }"
+                    >
+                      {{ value }}
+                    </span>
+                  </template>
+                  <template #tag="{ data, deleteTag }">
+                    <div v-if="card.multiOwner && data.length" class="owner-sel-tags">
+                      <span
+                        v-for="d in data"
+                        :key="String(d.value)"
+                        class="owner-pill st-sel-chip"
+                        :style="{
+                          background: avatarStyle(String(d.currentLabel ?? d.value)).bg,
+                          color: avatarStyle(String(d.currentLabel ?? d.value)).fg,
+                        }"
+                      >
+                        <span class="ell">{{ d.currentLabel }}</span>
+                        <button
+                          type="button"
+                          class="st-sel-x"
+                          aria-label="移除负责人"
+                          @click.stop="deleteTag($event, d)"
+                        >
+                          <el-icon :size="11"><Close /></el-icon>
+                        </button>
+                      </span>
+                    </div>
+                  </template>
+                  <el-option
+                    v-for="name in roleOwnerOptions(form[card.ownerKey])"
+                    :key="name"
+                    :value="name"
+                    :label="name"
+                  >
+                    <span
+                      class="owner-pill sel-opt-tag"
+                      :style="{
+                        background: avatarStyle(name).bg,
+                        color: avatarStyle(name).fg,
+                      }"
+                    >
+                      {{ name }}
+                    </span>
+                  </el-option>
+                </el-select>
+              </div>
+
+              <div class="d-role-metrics">
+                <div class="d-role-metric">
+                  <span class="dk">工作量</span>
+                  <el-input
+                    v-model="form[card.workloadKey]"
+                    size="small"
+                    placeholder="如 0.5"
+                    class="mono"
+                  />
+                </div>
+                <div class="d-role-metric">
+                  <span class="dk">开始时间</span>
+                  <el-date-picker
+                    v-model="form[card.startKey]"
+                    size="small"
+                    type="date"
+                    value-format="YYYY-MM-DD"
+                    placeholder="开始日期"
+                    clearable
+                    style="width: 100%"
+                    @change="(val: string | null) => { form[card.startKey] = val || ''; }"
+                  />
+                </div>
+                <div class="d-role-metric">
+                  <span class="dk">结束时间</span>
+                  <el-date-picker
+                    v-model="form[card.endKey]"
+                    size="small"
+                    type="date"
+                    value-format="YYYY-MM-DD"
+                    placeholder="结束日期"
+                    clearable
+                    style="width: 100%"
+                    @change="(val: string | null) => { form[card.endKey] = val || ''; }"
+                  />
+                </div>
+              </div>
+
+              <div class="d-role-progress-box">
+                <div class="d-role-progress-top">
+                  <span class="dk">{{ card.role }}进度</span>
+                  <el-input
+                    v-model="form[card.progressKey]"
+                    size="small"
+                    clearable
+                    placeholder="自定义输入（如 35% / 进度说明）"
+                    :title="String(form[card.progressKey] ?? '')"
+                    class="d-prog-custom-input"
+                  />
+                </div>
+                <div class="d-prog-bar" role="group" :aria-label="`${card.role}进度梯度`">
+                  <div
+                    class="d-prog-track"
+                    :class="{ 'is-done': parseProgressPct(form[card.progressKey]) === 100 }"
+                    :style="{ width: progressTrackWidth(form[card.progressKey]) }"
+                  />
+                  <button
+                    v-for="step in PROGRESS_STEPS"
+                    :key="step"
+                    type="button"
+                    class="d-prog-step mono"
+                    :class="{
+                      active: parseProgressPct(form[card.progressKey]) === step,
+                      passed:
+                        parseProgressPct(form[card.progressKey]) !== null &&
+                        step <= (parseProgressPct(form[card.progressKey]) ?? -1),
+                      'is-done': parseProgressPct(form[card.progressKey]) === 100,
+                    }"
+                    @click="selectProgressStep(card.progressKey, step)"
+                  >
+                    {{ step }}%
+                  </button>
+                </div>
+              </div>
+
+              <div class="d-side-remark">
+                <span class="dk">{{ card.role }}备注</span>
+                <el-input
+                  v-model="form[card.remarkKey]"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 3 }"
+                  size="small"
+                  :placeholder="`填写${card.role}备注…`"
+                />
               </div>
             </div>
           </aside>

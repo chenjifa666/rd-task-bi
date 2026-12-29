@@ -716,7 +716,7 @@ export class SyncService {
       const workload = txt(f[FIELD.workload]);
       const progressText = txt(f[FIELD.progressText]).slice(0, 255);
       const testResult = txt(f[FIELD.testResult]).slice(0, 64);
-      const testResultRemark = txt(f[FIELD.testResultRemark]);
+      const testResultRemark = txt(f[FIELD.testResultRemark] ?? f["测试结果备注"]);
 
       const statusId = await ensureStatus(statusDisplay);
       const moduleId = await ensureModule(moduleDisplay);

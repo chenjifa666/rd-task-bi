@@ -126,13 +126,79 @@ export const CUSTOM_SORT_COL_KEYS = ["module", "testResult", "status"] as const;
 export const CustomSortColKeySchema = z.enum(CUSTOM_SORT_COL_KEYS);
 export type CustomSortColKey = z.infer<typeof CustomSortColKeySchema>;
 
+export const TASK_TABLE_COL_KEYS = [
+  "id",
+  "company",
+  "module",
+  "feature",
+  "description",
+  "owner",
+  "testResult",
+  "testResultRemark",
+  "sourceText",
+  "attachments",
+  "status",
+  "openedAt",
+  "uatPlan",
+  "releaseKind",
+  "type",
+  "priority",
+  "ownerProduct",
+  "workload",
+  "productStart",
+  "productEnd",
+  "progressText",
+  "productRemark",
+  "ownerBackend",
+  "backendWorkload",
+  "backendStart",
+  "backendEnd",
+  "backendProgress",
+  "backendRemark",
+  "ownerFrontend",
+  "frontendWorkload",
+  "frontendStart",
+  "frontendEnd",
+  "frontendProgress",
+  "frontendRemark",
+  "ownerTest",
+  "testCaseOwner",
+  "testCaseWorkload",
+  "testCaseDoneAt",
+  "testRound1DoneAt",
+  "testRound1Progress",
+  "testRegressDoneAt",
+  "testRegressProgress",
+  "dataCleanOwner",
+  "dataCleanStart",
+  "dataCleanEnd",
+  "dataCleanRemark",
+  "platform",
+  "releaseActual",
+  "reporter",
+  "productDoc",
+  "techDoc",
+  "caseBugLink",
+] as const;
+export const TaskTableColKeySchema = z.enum(TASK_TABLE_COL_KEYS);
+export type TaskTableColKey = z.infer<typeof TaskTableColKeySchema>;
+
+export const TaskTableColPrefSchema = z.object({
+  key: TaskTableColKeySchema,
+  visible: z.boolean(),
+});
+export type TaskTableColPref = z.infer<typeof TaskTableColPrefSchema>;
+
 export const VIEW_CONFIG_PAGE_KEYS = ["tasks"] as const;
 export const ViewConfigPageKeySchema = z.enum(VIEW_CONFIG_PAGE_KEYS);
 
-const isoDateOrEmpty = z
-  .string()
-  .trim()
-  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "日期格式须为 YYYY-MM-DD");
+const isoDateOrEmpty = z.preprocess(
+  (v) => (v == null ? "" : String(v)),
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "日期格式须为 YYYY-MM-DD"),
+);
 
 export const TasksViewConfigSchema = z.object({
   company: z.string().trim().max(64).default(""),
@@ -143,6 +209,7 @@ export const TasksViewConfigSchema = z.object({
   uatFrom: isoDateOrEmpty.default(""),
   uatTo: isoDateOrEmpty.default(""),
   colMode: z.enum(["standard", "full"]).default("standard"),
+  tableColumns: z.array(TaskTableColPrefSchema).max(80).optional(),
   size: z.number().int().min(10).max(500).default(50),
   sort: z.enum(["uatPlan", "module", "testResult", "status"]).default("uatPlan"),
   moduleOrder: z.array(z.string().trim().max(64)).max(100).default([]),

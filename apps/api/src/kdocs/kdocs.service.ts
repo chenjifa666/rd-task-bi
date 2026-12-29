@@ -56,6 +56,39 @@ export class KdocsService implements KdocsAdapter {
     return next;
   }
 
+  private formatCliError(err: unknown): { message: string; retryable: boolean } {
+    const combined = [
+      String((err as any)?.stderr ?? ""),
+      String((err as any)?.stdout ?? ""),
+      String((err as any)?.message ?? err ?? ""),
+    ].join("\n");
+    if (/permissionDenied/i.test(combined)) {
+      return {
+        message:
+          "当前 WPS 授权账号对该多维表格仅有只读权限（permissionDenied），请在文档协作者中为其开通「可编辑」权限，或改用有编辑权限的账号执行 kdocs-cli auth login",
+        retryable: false,
+      };
+    }
+    if (/"code"\s*:\s*401|Unauthorized/i.test(combined)) {
+      return {
+        message:
+          "当前 WPS 登录凭证已过期或未授权（401 Unauthorized），请重新执行 kdocs-cli auth login",
+        retryable: false,
+      };
+    }
+    if (/Failed due to field|Unknown enum|"code"\s*:\s*400\d*/i.test(combined)) {
+      const m = combined.match(/\{[^{}]*"code"\s*:\s*\d+[\s\S]*\}/);
+      return {
+        message: m ? `WPS 参数拒绝：${m[0].slice(0, 260)}` : combined.slice(0, 260),
+        retryable: false,
+      };
+    }
+    return {
+      message: (err as Error)?.message ?? String(err),
+      retryable: true,
+    };
+  }
+
   private async call(
     args: Record<string, unknown>,
     timeout = 120_000,
@@ -99,10 +132,14 @@ export class KdocsService implements KdocsAdapter {
         );
         return json;
       } catch (err) {
-        lastError = err;
+        const parsed = this.formatCliError(err);
+        lastError = new Error(parsed.message);
+        if (!parsed.retryable || attempt >= 2) {
+          throw lastError;
+        }
         const waitMs = 1500 * Math.pow(2, attempt);
         this.logger.warn(
-          `${String(args.command)} 第 ${attempt + 1} 次尝试失败，${waitMs}ms 后重试: ${(err as Error)?.message ?? err}`,
+          `${String(args.command)} 第 ${attempt + 1} 次尝试失败，${waitMs}ms 后重试: ${parsed.message}`,
         );
         await new Promise((r) => setTimeout(r, waitMs));
       }
@@ -146,6 +183,90 @@ export class KdocsService implements KdocsAdapter {
     return all;
   }
 
+  private parseCompoundFields(
+    rawFields: Record<string, unknown>,
+    contacts?: Record<string, string>,
+  ): { fields: Record<string, unknown>; attachments: AttachmentRef[] } {
+    const contactCols = new Set([
+      "产品负责人",
+      "后端负责人",
+      "前端负责人",
+      "测试人员",
+      "用例编写人员",
+      "运维负责人",
+      "提出人",
+    ]);
+
+    const collectContact = (val: unknown) => {
+      if (!val || !contacts) return;
+      if (Array.isArray(val)) {
+        for (const item of val) collectContact(item);
+        return;
+      }
+      if (typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const id = String(obj.id ?? "").trim();
+        const name = String(obj.nickName ?? obj.name ?? "").trim();
+        if (id && name) contacts[name] = id;
+      }
+    };
+
+    const textFields: Record<string, unknown> = {};
+    let attachments: AttachmentRef[] = [];
+
+    for (const [col, cell] of Object.entries(rawFields)) {
+      if (cell && typeof cell === "object" && "text" in cell) {
+        const compound = cell as { text?: unknown; value?: unknown };
+        textFields[col] = compound.text ?? "";
+        if (contactCols.has(col)) {
+          collectContact(compound.value);
+        } else if (col === "附件" && Array.isArray(compound.value)) {
+          attachments = compound.value
+            .map((a: any) => ({
+              name: String(a?.fileName ?? ""),
+              type: String(a?.type ?? ""),
+              size: Number(a?.size ?? 0),
+              uploadId: String(a?.uploadId ?? ""),
+            }))
+            .filter((a) => a.uploadId);
+        }
+      } else {
+        textFields[col] = cell;
+      }
+    }
+
+    return { fields: textFields, attachments };
+  }
+
+  /** 单条 compound 拉取，供写回后快速精准回读 */
+  async getRecordCompound(
+    recordId: string,
+    sheetId = ENV.kdocsSheet,
+  ): Promise<{
+    id: string;
+    fields: Record<string, unknown>;
+    attachments: AttachmentRef[];
+  } | null> {
+    const fileId = this.requireFileId();
+    const data = await this.enqueue(() =>
+      this.call({
+        command: "get-record",
+        file_id: fileId,
+        sheet_id: sheetId,
+        record_id: recordId,
+        text_value: "compound",
+      }),
+    );
+    const det = data?.detail;
+    if (!det?.id) return null;
+    const parsed = this.parseCompoundFields(det.fields ?? {});
+    return {
+      id: String(det.id),
+      fields: parsed.fields,
+      attachments: parsed.attachments,
+    };
+  }
+
   /** 单遍 compound 拉取：同时获取文本字段、附件 uploadId 与负责人 wpsUserId */
   async listRecordsCompound(
     pageSize = 1000,
@@ -165,21 +286,6 @@ export class KdocsService implements KdocsAdapter {
       attachments: AttachmentRef[];
     }> = [];
     const contacts: Record<string, string> = {};
-    const contactCols = new Set(["产品负责人", "后端负责人", "前端负责人", "测试人员", "提出人"]);
-
-    const collectContact = (val: unknown) => {
-      if (!val) return;
-      if (Array.isArray(val)) {
-        for (const item of val) collectContact(item);
-        return;
-      }
-      if (typeof val === "object") {
-        const obj = val as Record<string, unknown>;
-        const id = String(obj.id ?? "").trim();
-        const name = String(obj.nickName ?? obj.name ?? "").trim();
-        if (id && name) contacts[name] = id;
-      }
-    };
 
     let offset = "";
     for (let page = 0; page < 60; page++) {
@@ -196,35 +302,11 @@ export class KdocsService implements KdocsAdapter {
       const det = data?.detail ?? {};
       const records: Array<{ id: string; fields?: Record<string, unknown> }> = det.records ?? [];
       for (const rec of records) {
-        const rawFields = rec.fields ?? {};
-        const textFields: Record<string, unknown> = {};
-        let attachments: AttachmentRef[] = [];
-
-        for (const [col, cell] of Object.entries(rawFields)) {
-          if (cell && typeof cell === "object" && "text" in cell) {
-            const compound = cell as { text?: unknown; value?: unknown };
-            textFields[col] = compound.text ?? "";
-            if (contactCols.has(col)) {
-              collectContact(compound.value);
-            } else if (col === "附件" && Array.isArray(compound.value)) {
-              attachments = compound.value
-                .map((a: any) => ({
-                  name: String(a?.fileName ?? ""),
-                  type: String(a?.type ?? ""),
-                  size: Number(a?.size ?? 0),
-                  uploadId: String(a?.uploadId ?? ""),
-                }))
-                .filter((a) => a.uploadId);
-            }
-          } else {
-            textFields[col] = cell;
-          }
-        }
-
+        const parsed = this.parseCompoundFields(rec.fields ?? {}, contacts);
         items.push({
           wpsRecordId: rec.id,
-          fields: textFields,
-          attachments,
+          fields: parsed.fields,
+          attachments: parsed.attachments,
         });
       }
       offset = det.offset ?? "";
@@ -286,7 +368,15 @@ export class KdocsService implements KdocsAdapter {
     const fileId = this.requireFileId();
     const attachments: Record<string, AttachmentRef[]> = {};
     const contacts: Record<string, string> = {};
-    const contactCols = ["产品负责人", "后端负责人", "前端负责人", "测试人员", "提出人"];
+    const contactCols = [
+      "产品负责人",
+      "后端负责人",
+      "前端负责人",
+      "测试人员",
+      "用例编写人员",
+      "运维负责人",
+      "提出人",
+    ];
 
     const collectContact = (val: unknown) => {
       if (!val) return;

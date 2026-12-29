@@ -9,11 +9,15 @@ import {
 import type { Prisma } from "@prisma/client";
 import {
   computeOverdueDays,
+  CONTACT_FIELDS,
   CreateTaskBodySchema,
+  dateOf,
   EMPTY_SORT_VALUE,
   FIELD,
   isSuspendedStatus,
+  MULTI_CONTACT_FIELDS,
   PatchTaskBodySchema,
+  SINGLE_CONTACT_FIELDS,
   splitNames,
   todayIso,
   toWpsField,
@@ -61,10 +65,21 @@ export class TasksService {
   }
 
   private toDto(
-    t: Prisma.TaskGetPayload<{ include: { attachments: true } }>,
+    t:
+      | Prisma.TaskGetPayload<{
+          include: { attachments: true; syncRecord: { select: { rawJson: true } } };
+        }>
+      | Prisma.TaskGetPayload<{ include: { attachments: true } }>,
     raw?: Record<string, unknown>,
   ) {
     const uatPlan = fmtDate(t.uatPlan);
+    const rawJson = (
+      raw ??
+      ("syncRecord" in t ? (t.syncRecord?.rawJson as Record<string, unknown> | null) : null) ??
+      {}
+    ) as Record<string, unknown>;
+    const rawStr = (col: string) => txt(rawJson[col]);
+    const rawDate = (col: string) => dateOf(rawJson[col]);
     return {
       id: t.wpsRecordId,
       company: t.companyDisplay,
@@ -85,10 +100,38 @@ export class TasksService {
       uatPlan,
       releaseActual: fmtDate(t.releaseActual),
       releaseKind: t.releaseKind,
-      workload: t.workload,
-      progressText: t.progressText,
+      workload: t.workload || rawStr(FIELD.workload),
+      progressText: t.progressText || rawStr(FIELD.progressText),
+      productStart: rawDate(FIELD.productStart),
+      productEnd: rawDate(FIELD.productEnd),
+      productRemark: rawStr(FIELD.productRemark),
+      backendWorkload: rawStr(FIELD.backendWorkload),
+      backendStart: rawDate(FIELD.backendStart),
+      backendEnd: rawDate(FIELD.backendEnd),
+      backendProgress: rawStr(FIELD.backendProgress),
+      backendRemark: rawStr(FIELD.backendRemark),
+      frontendWorkload: rawStr(FIELD.frontendWorkload),
+      frontendStart: rawDate(FIELD.frontendStart),
+      frontendEnd: rawDate(FIELD.frontendEnd),
+      frontendProgress: rawStr(FIELD.frontendProgress),
+      frontendRemark: rawStr(FIELD.frontendRemark),
+      testCaseOwner: rawStr(FIELD.testCaseOwner),
+      testCaseWorkload: rawStr(FIELD.testCaseWorkload),
+      testCaseDoneAt: rawDate(FIELD.testCaseDoneAt),
+      testRound1DoneAt: rawDate(FIELD.testRound1DoneAt) ?? rawDate("首轮测试完成时间"),
+      testRound1Progress: rawStr(FIELD.testRound1Progress),
+      testRegressDoneAt: rawDate(FIELD.testRegressDoneAt),
+      testRegressProgress: rawStr(FIELD.testRegressProgress),
+      dataCleanOwner: rawStr(FIELD.dataCleanOwner),
+      dataCleanStart: rawDate(FIELD.dataCleanStart),
+      dataCleanEnd: rawDate(FIELD.dataCleanEnd),
+      dataCleanRemark: rawStr(FIELD.dataCleanRemark),
+      reporter: rawStr(FIELD.reporter),
+      productDoc: rawStr(FIELD.productDoc),
+      techDoc: rawStr(FIELD.techDoc),
+      caseBugLink: rawStr(FIELD.caseBugLink) || rawStr("用例"),
       testResult: t.testResult,
-      testResultRemark: t.testResultRemark,
+      testResultRemark: t.testResultRemark || rawStr(FIELD.testResultRemark) || rawStr("测试结果备注"),
       attachments: (t.attachments ?? []).map((a) => ({
         name: a.name,
         type: a.mime,
@@ -478,7 +521,10 @@ export class TasksService {
     const rows = pageIds.length
       ? await this.prisma.task.findMany({
           where: { id: { in: pageIds } },
-          include: { attachments: true },
+          include: {
+            attachments: true,
+            syncRecord: { select: { rawJson: true } },
+          },
         })
       : [];
     const rowById = new Map(rows.map((r) => [r.id, r]));
@@ -564,10 +610,19 @@ export class TasksService {
     const { fields: patch, confirm, rev } = parsed.data;
     const beforeDto = this.toDto(beforeTask);
     const diff: Record<string, { from: unknown; to: unknown }> = {};
+    const normalizePatchVal = (k: string, val: unknown): string => {
+      if (CONTACT_FIELDS.has(k)) {
+        const names = splitNames(String(val ?? ""));
+        return SINGLE_CONTACT_FIELDS.has(k) ? (names[0] ?? "") : names.join(",");
+      }
+      return String(val ?? "");
+    };
+
     for (const [k, v] of Object.entries(patch)) {
-      const cur = (beforeDto as Record<string, unknown>)[k];
-      if (String(cur ?? "") !== String(v ?? "")) {
-        diff[k] = { from: cur ?? "", to: v ?? "" };
+      const curNorm = normalizePatchVal(k, (beforeDto as Record<string, unknown>)[k]);
+      const nextNorm = normalizePatchVal(k, v);
+      if (curNorm !== nextNorm) {
+        diff[k] = { from: curNorm, to: nextNorm };
       }
     }
 
@@ -584,8 +639,34 @@ export class TasksService {
     }
 
     const wpsFields: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(patch)) {
-      wpsFields[(FIELD as Record<string, string>)[k] ?? k] = toWpsField(k, v);
+    const localDisplayFields: Record<string, unknown> = {};
+    for (const [k, change] of Object.entries(diff)) {
+      const col = (FIELD as Record<string, string>)[k] ?? k;
+      const val = change.to;
+      if (CONTACT_FIELDS.has(k)) {
+        const names = splitNames(String(val ?? ""));
+        if (!names.length) {
+          wpsFields[col] = MULTI_CONTACT_FIELDS.has(k) ? [] : null;
+          localDisplayFields[col] = "";
+          continue;
+        }
+        const resolved = await this.resolveWpsContacts(names.join(","));
+        const resolvedSet = new Set(resolved.map((c) => c.nickName));
+        const missing = names.filter((n) => !resolvedSet.has(n));
+        if (missing.length) {
+          throw new BadRequestException(
+            `${col}「${missing.join("、")}」暂无 WPS ID 映射，无法写入 WPS 联系人列`,
+          );
+        }
+        wpsFields[col] = SINGLE_CONTACT_FIELDS.has(k) ? resolved[0] : resolved;
+        localDisplayFields[col] = SINGLE_CONTACT_FIELDS.has(k)
+          ? resolved[0].nickName
+          : resolved.map((c) => c.nickName).join(",");
+      } else {
+        const formatted = toWpsField(k, val);
+        wpsFields[col] = formatted;
+        localDisplayFields[col] = formatted;
+      }
     }
 
     try {
@@ -599,12 +680,16 @@ export class TasksService {
     const actor = user?.username || "api:anonymous";
     const source = user?.authType === "api_key" ? "mcp" : "writeback";
 
-    // 回读 WPS 保持严格一致；若回读失败则按 patch 更新本地库并标 LOCAL_DIRTY
+    // 回读 WPS 保持严格一致；若回读失败则按 patch 更新本地库
     try {
-      const freshList = await this.kdocs.listRecords();
-      const fresh = freshList.find((r) => r.id === beforeTask.wpsRecordId);
+      const fresh = await this.kdocs.getRecordCompound(beforeTask.wpsRecordId);
       if (fresh) {
-        await this.syncService.upsertSingleFromWps(fresh, undefined, actor, source);
+        await this.syncService.upsertSingleFromWps(
+          { id: fresh.id, fields: fresh.fields },
+          fresh.attachments,
+          actor,
+          source,
+        );
         const updated = await this.getById(beforeTask.wpsRecordId, user);
         return { changed: true, diff, task: updated };
       }
@@ -614,7 +699,7 @@ export class TasksService {
 
     const mergedRaw = {
       ...((beforeTask.syncRecord?.rawJson ?? {}) as Record<string, unknown>),
-      ...wpsFields,
+      ...localDisplayFields,
     };
     await this.syncService.upsertSingleFromWps(
       { id: beforeTask.wpsRecordId, fields: mergedRaw },

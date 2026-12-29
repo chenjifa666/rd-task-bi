@@ -20,8 +20,35 @@ export const FIELD = {
   reporter: "提出人",
   workload: "产品工作量",
   progressText: "产品进度",
+  productStart: "产品开始时间",
+  productEnd: "产品结束时间",
+  productRemark: "产品备注",
+  backendWorkload: "后端工作量",
+  backendStart: "后端开始时间",
+  backendEnd: "后端结束时间",
+  backendProgress: "后端进度",
+  backendRemark: "后端备注",
+  frontendWorkload: "前端工作量",
+  frontendStart: "前端开始时间",
+  frontendEnd: "前端结束时间",
+  frontendProgress: "前端进度",
+  frontendRemark: "前端备注",
+  testCaseOwner: "用例编写人员",
+  testCaseWorkload: "用例编写工作量",
+  testCaseDoneAt: "用例完成时间",
+  testRound1DoneAt: "测试结束时间",
+  testRound1Progress: "首轮测试进度",
+  testRegressDoneAt: "回归测试完成时间",
+  testRegressProgress: "回归测试进度",
+  dataCleanOwner: "数据清洗负责人",
+  dataCleanStart: "清洗开始时间",
+  dataCleanEnd: "清洗完成时间",
+  dataCleanRemark: "清洗人备注",
+  productDoc: "产品文档",
+  techDoc: "技术方案",
+  caseBugLink: "用例/BUG",
   testResult: "测试结果",
-  testResultRemark: "测试结果备注",
+  testResultRemark: "测试备注",
   attachments: "附件",
 } as const;
 
@@ -39,11 +66,55 @@ export const WRITABLE_FIELDS = [
   "uatPlan",
   "openedAt",
   "sourceText",
+  "ownerProduct",
+  "workload",
+  "productStart",
+  "productEnd",
+  "progressText",
+  "productRemark",
+  "ownerBackend",
+  "backendWorkload",
+  "backendStart",
+  "backendEnd",
+  "backendProgress",
+  "backendRemark",
+  "ownerFrontend",
+  "frontendWorkload",
+  "frontendStart",
+  "frontendEnd",
+  "frontendProgress",
+  "frontendRemark",
 ] as const;
 
 export const WRITABLE_FIELD_SET = new Set<string>(WRITABLE_FIELDS);
 
-export const DATE_FIELDS = new Set<string>(["uatPlan", "openedAt", "releaseActual"]);
+export const SINGLE_CONTACT_FIELDS = new Set<string>(["ownerProduct"]);
+export const MULTI_CONTACT_FIELDS = new Set<string>([
+  "ownerBackend",
+  "ownerFrontend",
+  "ownerTest",
+]);
+export const CONTACT_FIELDS = new Set<string>([
+  ...SINGLE_CONTACT_FIELDS,
+  ...MULTI_CONTACT_FIELDS,
+]);
+
+export const DATE_FIELDS = new Set<string>([
+  "uatPlan",
+  "openedAt",
+  "releaseActual",
+  "productStart",
+  "productEnd",
+  "backendStart",
+  "backendEnd",
+  "frontendStart",
+  "frontendEnd",
+  "testCaseDoneAt",
+  "testRound1DoneAt",
+  "testRegressDoneAt",
+  "dataCleanStart",
+  "dataCleanEnd",
+]);
 
 /**
  * 内部值转换为 WPS 多维表格写入格式（已由 apps/bridge 实测验证）：
